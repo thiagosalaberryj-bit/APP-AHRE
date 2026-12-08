@@ -173,7 +173,7 @@ claras.»). Los textos se alinean a la izquierda. La presentación inicial inclu
 «Versión actual» junto a una etiqueta con el número de versión.
 Consulta `Constants.expoConfig.version` para mostrar la versión instalada.
 Incluye «Visitar la web de AHRE», que abre
-`https://ahre-server.tailc5dfc5.ts.net/` en el navegador mediante `Linking`.
+`https://ahre.com.ar/` en el navegador mediante `Linking`.
 Si la apertura falla, informa el error con un toast dentro del modal.
 Esa versión no demuestra qué revisión de JavaScript incluye una APK
 anterior ni acredita que se haya publicado otra build.

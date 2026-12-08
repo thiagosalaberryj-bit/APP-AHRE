@@ -17,7 +17,7 @@ respaldo en [remote.ts](../../src/sync/remote.ts). Si se necesita un `.env` loca
 crearlo sin reemplazar uno existente y usar una URL de API accesible desde el teléfono:
 
 ```dotenv
-EXPO_PUBLIC_API_URL=https://ahre-server.tailc5dfc5.ts.net/api/v1
+EXPO_PUBLIC_API_URL=https://ahre.com.ar/api/v1
 ```
 
 Reiniciar Metro después de cambiarlo; un APK requiere nueva compilación. Las

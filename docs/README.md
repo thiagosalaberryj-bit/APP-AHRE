@@ -2,7 +2,7 @@
 
 Guía vigente al 19 de noviembre de 2026 para APP-AHRE 0.9.4, Android
 versionCode 19, coordinada con la release de código SERVER-AHRE 0.3.5. La APK se compiló localmente
-con el SDK de Android. [Descargas Android](https://ahre-server.tailc5dfc5.ts.net/descargas/).
+con el SDK de Android. [Descargas Android](https://ahre.com.ar/descargas/).
 El [README](../README.md) presenta la app; este índice enlaza el detalle. El [estado y las verificaciones](estado-y-validacion.md)
 separan lo implementado, las pruebas automáticas, las confirmaciones del líder y
 el trabajo pendiente. Los documentos históricos de TypeScript y dependencias
