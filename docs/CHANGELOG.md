@@ -5,6 +5,8 @@ documentación se registran en este archivo.
 
 ## [Sin publicar]
 
+## [v0.9.6](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.6) - 2026-12-11 - no estable
+
 ### Cambiado
 
 - La app usa https://ahre.com.ar para la API alojada en IONOS, el enlace del perfil y las invitaciones de Android.
@@ -14,7 +16,8 @@ documentación se registran en este archivo.
 
 ### Entrega
 
-- App 0.9.6 / Android versionCode 22 compilada y firmada localmente con la barra nueva. La revisión 21 se publicó con el cambio de dominio.
+- App [0.9.6](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.6) / Android versionCode 22. La revisión 21 introdujo el nuevo dominio y la 22 incorpora la barra nueva. Ambas usan la misma firma de distribución.
+- [Descargar la revisión 22](https://ahre.com.ar/downloads/ahre-0.9.6-android-22.apk) · [Descargas Android](https://ahre.com.ar/descargas/) · [Release del servidor 0.3.7](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.7).
 
 ## [v0.9.5](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.5) - 2026-11-20 - no estable
 
@@ -32,7 +35,7 @@ documentación se registran en este archivo.
 
 ### Entrega
 
-- Versión no estable para evaluación. App 0.9.5 / Android versionCode 20, coordinada con SERVER-AHRE 0.3.6.
+- Versión no estable para evaluación. App [0.9.5](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.5) / Android versionCode 20, coordinada con SERVER-AHRE [0.3.6](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.6).
 
 ## [v0.9.4](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.4) - 2026-11-19 - no estable
 
@@ -50,10 +53,10 @@ documentación se registran en este archivo.
 
 ### Entrega
 
-- Versión no estable para evaluación. App 0.9.4 / Android versionCode 19.
+- Versión no estable para evaluación. App [0.9.4](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.4) / Android versionCode 19.
 - APK compilada y firmada localmente con una clave propia de AHRE. Las APK previas con otra firma requieren instalación limpia.
 - Tamaño de 173.443.655 bytes y SHA-256 `8d2f60f60429eb449f3767d02871a44b107b5ca71157f031440c8c17bf4b707c`.
-- [Guía y descarga de APK](https://ahre-server.tailc5dfc5.ts.net/descargas/) · [APK 0.9.4](https://ahre-server.tailc5dfc5.ts.net/downloads/ahre-0.9.4.apk).
+- [Guía y descarga de APK](https://ahre.com.ar/descargas/) · [0.9.4](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.4) · [Descargar APK](https://ahre.com.ar/downloads/ahre-0.9.4.apk).
 
 ### Verificación y entrega
 
@@ -62,7 +65,7 @@ documentación se registran en este archivo.
 
 ### Integración y revisión
 
-- Integración mediante PR #75. Release de código coordinada con SERVER-AHRE 0.3.5.
+- Integración mediante PR #75. Release de código coordinada con SERVER-AHRE [0.3.5](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.5).
 
 ## [v0.9.3](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.3) - 2026-11-18 - no estable
 
@@ -84,7 +87,7 @@ documentación se registran en este archivo.
 - Solicitudes de vínculo e ingresos de sala con avatar de iniciales de nombre y
   apellido, identidad y botones en una fila. Tick y cruz tienen el mismo marco,
   altura de 48 y separación interna; se conservan sus colores y estados.
-- Versiones de app.json, package.json y raíz del lockfile sincronizadas en 0.9.3,
+- Versiones de app.json, package.json y raíz del lockfile sincronizadas en [0.9.3](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.3),
   sin cambios de dependencias; Android versionCode pasa a 18.
 - Selector individual de persona en nueva deuda basado en el de participantes
   de sala, con búsqueda, archivadas y confirmación explícita.
@@ -97,7 +100,7 @@ documentación se registran en este archivo.
   operaciones online esperan el resultado real y los datos de prueba respetan
   los mismos tiempos; navegar, cancelar y seleccionar no tienen esas esperas.
 - Confirmaciones de Mercado Pago y corrección de correo con el componente de
-  acción compartido. La APK interna anterior 0.9.2 / Android 17 es un antecedente.
+  acción compartido. La APK interna anterior [0.9.2](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.2) / Android 17 es un antecedente.
 
 ### Corregido
 
@@ -127,10 +130,10 @@ documentación se registran en este archivo.
 
 ### Entrega
 
-- Preparación solicitada por el usuario: app 0.9.3 / Android versionCode 18,
-  coordinada con SERVER-AHRE 0.3.4. APK finalizada en EAS y publicada en la web el
+- Preparación solicitada por el usuario: app [0.9.3](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.3) / Android versionCode 18,
+  coordinada con SERVER-AHRE [0.3.4](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.4). APK finalizada en EAS y publicada en la web el
   18/11/2026; backend desplegado. Cierre revisado y aprobado por el usuario
-  para integrar el PR #73 en main y publicar v0.9.3 como release no estable.
+  para integrar el PR #73 en main y publicar [v0.9.3](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.3) como release no estable.
 
 ### Verificación y entrega
 
@@ -138,7 +141,7 @@ documentación se registran en este archivo.
   Tipos y exportación Android/Hermes correctos; suite de app: 628 casos, 579 aprobados, cero fallos y 49
   integraciones MySQL omitidas. Las 40 regresiones de depósitos, avisos y parser
   OCR pasaron después de los ajustes finales de ayudas. Bundle Android de Metro
-  servido con HTTP 200 en la revisión previa. Fuentes locales de 0.9.3 / Android 18
+  servido con HTTP 200 en la revisión previa. Fuentes locales de [0.9.3](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.3) / Android 18
   enviadas a EAS por autorización explícita del usuario:
   [seguimiento de compilación](https://expo.dev/accounts/thiago-salaberry/projects/APP-AHRE/builds/4fce02b6-9ae4-4036-95be-3abd66e12272).
   Compilación finalizada; APK publicada y descarga HTTPS completa verificada por
@@ -160,7 +163,7 @@ documentación se registran en este archivo.
   y 10 regresiones de interfaz aprobadas en los temas claro y oscuro.
 - Documentación, changelog y preparación de APK solicitados expresamente por
   el usuario, sin Issue; rama `codex/modo-oscuro-neutro`, sin merge a `main`.
-- [APK interna 0.9.2 / Android 17 enviada a EAS](https://expo.dev/accounts/thiago-salaberry/projects/APP-AHRE/builds/df14e9e9-9e8f-4295-b242-bb5ec5bef9db),
+- APK interna [0.9.2](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.2) / [Android 17 enviada a EAS](https://expo.dev/accounts/thiago-salaberry/projects/APP-AHRE/builds/df14e9e9-9e8f-4295-b242-bb5ec5bef9db),
   perfil `ocr-comparison`, firma existente. Carga y fingerprint confirmados con
   `--non-interactive --no-wait`; no se espera ni verifica la compilación.
 - La prueba visual de la nueva APK instalada sigue pendiente; compilar no
@@ -237,12 +240,12 @@ documentación se registran en este archivo.
 ### Entrega
 
 - Actualicé el historial y la documentación el 16/11/2026. Versión configurada
-  0.9.2 / Android versionCode 16, coordinada con SERVER-AHRE 0.3.3.
+  [0.9.2](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.2) / Android versionCode 16, coordinada con SERVER-AHRE [0.3.3](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.3).
 
 ### Verificación y entrega
 
 - Completé la validación automatizada de esta preparación el 16/11/2026: **579 pruebas de app y 116 del servidor aprobadas, cero fallos y cero omisiones**. Pasaron los tipos de app/herramientas y backend, la compilación del backend y una nueva exportación Android/Hermes. Usé MySQL 8.4.3 temporal en 127.0.0.1:13307, con bases sintéticas y usuario limitado a ahre_test_*. Al finalizar quedaron cero bases de pruebas y detuve la instancia; conservé los logs locales. No utilicé datos reales.
-- La APK 0.9.2 / Android 16 del envío EAS 44178bff, generada desde 99ecf91, quedó probada en el teléfono el 16/11/2026 con funcionamiento confirmado. Archivo de distribución: ahre-0.9.2.apk, 173.236.452 bytes; SHA-256 ebb3439873e23a51272322af224dfdf66edc7b5ba7157788418c4695f2e55f79.
+- La APK [0.9.2](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.2) / Android 16 del envío EAS 44178bff, generada desde 99ecf91, quedó probada en el teléfono el 16/11/2026 con funcionamiento confirmado. Archivo de distribución: ahre-0.9.2.apk, 173.236.452 bytes; SHA-256 ebb3439873e23a51272322af224dfdf66edc7b5ba7157788418c4695f2e55f79.
 - La copia y el despliegue en el servidor siguen siendo manuales. Preparé APK, manifiesto, hash y catálogo localmente; no conecté el repositorio al servidor ni ejecuté el despliegue remoto. Los comandos conservan .env, la base y las descargas históricas.
 
 ### Integración y revisión
@@ -260,7 +263,7 @@ documentación se registran en este archivo.
   Se conservan React 19.2.3, React Native 0.86.3 y TypeScript 6.0.3.
 - WorkManager 2.10.1 → 2.10.5 en el módulo de recurrencias; se mantiene ML Kit
   16.0.1 y se difieren los saltos de SDK y requisitos Android.
-- Manifiesto y lockfile coordinados, app 0.9.1 y Android versionCode 15.
+- Manifiesto y lockfile coordinados, app [0.9.1](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.1) y Android versionCode 15.
   Documentación de dependencias, publicación y validación actualizada.
 
 ### Seguridad
@@ -284,7 +287,7 @@ documentación se registran en este archivo.
   incluidas las comprobaciones manuales y externas pendientes, y preparé
   el merge y las releases no estables. Esta validación es
   complementaria a las pruebas automatizadas registradas.
-- SERVER-AHRE 0.3.1 desplegado, API local/pública y worker disponibles;
+- SERVER-AHRE [0.3.1](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.1) desplegado, API local/pública y worker disponibles;
   supervisor n8n publicado con ejecuciones automáticas exitosas cada minuto.
 - La release publica fuentes; este cierre no genera ni adjunta un APK nuevo.
 - Dependencias y changelog modificados durante la revisión,
@@ -294,7 +297,7 @@ documentación se registran en este archivo.
 
 - Cierre mediante el [PR #71](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/71),
   con documentación y changelog actualizados como parte de la revisión.
-- Entrega coordinada: APP-AHRE 0.9.1 / Android 15 y SERVER-AHRE 0.3.1.
+- Entrega coordinada: APP-AHRE [0.9.1](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.1) / Android 15 y SERVER-AHRE [0.3.1](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.1).
 - Se conserva el aviso moderado de minimatch/fingerprint; la confirmación
   funcional no equivale a una auditoría nueva de seguridad.
 
@@ -351,7 +354,7 @@ documentación se registran en este archivo.
 
 ### Entrega
 
-- App 0.9.0, Android versionCode 14; requiere backend coordinado 0.3.0.
+- App [0.9.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.0), Android versionCode 14; requiere backend coordinado [0.3.0](https://github.com/thiagosalaberryj-bit/SERVER-AHRE/releases/tag/v0.3.0).
 - TypeScript correcto. Revisión previa al merge: 512 pruebas de app y 101 del
   backend aprobadas, cero fallos y cero omisiones, con MySQL 8.4.3 temporal aislado.
 - Comprobé la entrega de recordatorios en Android. Queda ampliar
@@ -434,7 +437,7 @@ documentación se registran en este archivo.
   cerradas con movimientos propios por registrar. Las tarjetas muestran el
   contador, que descuenta incorporaciones locales sin esperar la sincronización.
   Al completar los registros, las cerradas permanecen en Ver todas las salas.
-- Versión 0.8.0 y código Android 13; documentación vigente separada de antecedentes.
+- Versión [0.8.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.8.0) y código Android 13; documentación vigente separada de antecedentes.
 
 ### Corregido
 
@@ -522,7 +525,7 @@ documentación se registran en este archivo.
   entornos externos y ningún fallo. Incluye la reconstrucción del cierre anterior
   con depósitos nuevos, registros históricos y reversiones.
 - Exportación Android/Hermes correcta con 2157 módulos y 38 recursos.
-- Metadatos de app y paquetes en 0.7.0, con código Android 5. Las comprobaciones
+- Metadatos de app y paquetes en [0.7.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.7.0), con código Android 5. Las comprobaciones
   automáticas no sustituyen la revisión visual ni la de funciones nativas en APK.
 - Trabajo de interfaz asociado al [PR #67](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/67).
 
@@ -597,7 +600,7 @@ documentación se registran en este archivo.
   saldo usando su instante de creación. Los movimientos anteriores conservan
   su condición histórica; no se recalculan automáticamente registros viejos.
 - Acerca de AHRE obtiene la versión de la configuración Expo en lugar del
-  literal 1.0.0; actualmente muestra 0.6.0.
+  literal 1.0.0; actualmente muestra [0.6.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.6.0).
 
 ### Eliminado
 
@@ -611,15 +614,15 @@ documentación se registran en este archivo.
 - Se unificaron los README y las guías de desarrollo, publicación y revisión
   de ambos repositorios. Se retiró el material gráfico de procesos durante la revisión y se conservaron las explicaciones y los enlaces verificados.
 - Se integraron los cambios del [PR #66](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/66).
-- Se actualizaron los metadatos de la app a 0.6.0 y el código Android a 4.
-  La descarga pública 0.5.0 se conserva hasta publicar un APK nuevo.
+- Se actualizaron los metadatos de la app a [0.6.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.6.0) y el código Android a 4.
+  La descarga pública [0.5.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.5.0) se conserva hasta publicar un APK nuevo.
 
 ### Verificación
 
 - Pasaron los tipos de la app y herramientas, 158 pruebas de la app y 45 del
   backend, sin fallos ni omisiones, con MySQL 8.4.13 temporal aislado.
 - Se aprobó la exportación Android/Hermes. Comprobé los recorridos
-  funcionales anteriores en Expo Go; no se generó un APK 0.6.0 en esta entrega.
+  funcionales anteriores en Expo Go; no se generó un APK [0.6.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.6.0) en esta entrega.
 
 ### Alcance pendiente
 
@@ -636,9 +639,9 @@ documentación se registran en este archivo.
 Versión preparada para revisión en el
 [PR #65](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/65), pendiente de
 publicación. Incluye Social del Issue #18 y la migración a TypeScript,
-solicitada por el líder sin Issue asociado. La configuración usa `0.5.0` y
+solicitada por el líder sin Issue asociado. La configuración usa [`0.5.0`](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.5.0) y
 `android.versionCode: 3` para la próxima compilación. La prerelease histórica
-`v0.4.0` conserva su código y sus metadatos.
+[`v0.4.0`](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.4.0) conserva su código y sus metadatos.
 
 ### Añadido
 
@@ -665,7 +668,7 @@ solicitada por el líder sin Issue asociado. La configuración usa `0.5.0` y
 
 ### Cambiado
 
-- Se preparó la versión `0.5.0` con fecha 1 de noviembre de 2026, sincronizando
+- Se preparó la versión [`0.5.0`](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.5.0) con fecha 1 de noviembre de 2026, sincronizando
   `app.json`, `package.json` y las dos versiones de la raíz del lockfile.
   Android pasa al código `3` para la próxima build; las dependencias mantienen
   sus versiones. ([PR #65](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/65))
@@ -696,7 +699,7 @@ solicitada por el líder sin Issue asociado. La configuración usa `0.5.0` y
 - Se eliminaron opciones y parámetros sin consumidores, se unificó la validación
   de listas y se simplificó la selección de participantes sin duplicados. (#18)
 - En la compilación anterior de Social se sincronizó la versión de Expo, del
-  paquete y de la raíz del lockfile en `0.4.0`, con código Android `2`. No se
+  paquete y de la raíz del lockfile en [`0.4.0`](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.4.0), con código Android `2`. No se
   cambiaron dependencias en esa actualización. (#18)
 
 ### Corregido
@@ -714,7 +717,7 @@ solicitada por el líder sin Issue asociado. La configuración usa `0.5.0` y
 - El 1 de noviembre de 2026 pasaron `npm run typecheck`, las 110 pruebas de
   `npm test` y la exportación Android con Hermes. La
   [build EAS de Android](https://expo.dev/accounts/thiago-salaberry/projects/APP-AHRE/builds/02dec8dd-ef34-4968-9a5c-66cdec47537c)
-  del commit `8d106b3`, versión `0.4.0` y código Android `2`, perfil interno
+  del commit `8d106b3`, versión [`0.4.0`](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.4.0) y código Android `2`, perfil interno
   `ocr-comparison` (APK), finalizó
   correctamente. Probé ese APK y comprobé que funciona; se registra
   como una validación funcional general en dispositivo. ([PR #65](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/65))
@@ -732,7 +735,7 @@ Publicada como prerelease en [GitHub](https://github.com/thiagosalaberryj-bit/AP
 sobre el commit `8906702b48281f1efe1303a3975b49e397f32063`, anterior al módulo
 Social del Issue #18. Incluye las correcciones de dependencias del PR #64.
 La entrega contiene código fuente, sin APK adjunto, y conserva los metadatos
-internos de versión `0.3.0` del commit etiquetado.
+internos de versión [`0.3.0`](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.3.0) del commit etiquetado.
 
 ### Añadido
 

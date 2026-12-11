@@ -58,7 +58,7 @@ explica EAS, Expo Go y el paso separado de publicar la descarga. Las tres últim
 
 ## Verificar
 
-Compilación local **app 0.9.6 / Android 22** para el servidor de IONOS en [ahre.com.ar](https://ahre.com.ar).
+[APK publicada de la app 0.9.6 / Android 22](https://ahre.com.ar/downloads/ahre-0.9.6-android-22.apk) para el servidor de IONOS en [ahre.com.ar](https://ahre.com.ar).
 Tocá **Nuevo** en la barra inferior o arrastrá hasta Escanear, Ingreso o Egreso.
 En **Perfil → Zona de peligro** podés [eliminar tus datos](docs/configuracion/reinicio-datos-pruebas.md)
 y volver a entrar con el mismo correo y contraseña.

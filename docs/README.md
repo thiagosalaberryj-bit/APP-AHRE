@@ -1,7 +1,7 @@
 # Documentación de APP-AHRE
 
-Guía de APP-AHRE 0.9.6, Android versionCode 22. La revisión 22 se compiló
-localmente. Consultá la versión publicada en [Descargas Android](https://ahre.com.ar/descargas/).
+Guía de APP-AHRE 0.9.6, Android versionCode 22. La revisión 22 está
+publicada en [Descargas Android](https://ahre.com.ar/descargas/).
 El [README](../README.md) presenta la app; este índice enlaza el detalle. El [estado y las verificaciones](estado-y-validacion.md)
 separan lo implementado, las pruebas automáticas, las confirmaciones del líder y
 el trabajo pendiente. Los documentos históricos de TypeScript y dependencias
