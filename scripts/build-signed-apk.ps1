@@ -6,7 +6,6 @@ $raiz = Split-Path -Parent $PSScriptRoot
 $android = Join-Path $raiz 'android'
 $expo = Join-Path $raiz '.expo'
 $origen = Join-Path $android 'app/build/outputs/apk/release/app-release.apk'
-$destino = Join-Path $expo 'ahre-local-firmada.apk'
 $huella = '2616fd4a893e35d1ee2fa72a5f58cca2edd5ecda1072dc2728541de5c0fc51d4'
 $rutaCredencial = 'AHRE/android-signing/ahre-eas-release.dpapi'
 $credencial = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $rutaCredencial
@@ -71,7 +70,8 @@ try {
     if ($LASTEXITCODE -ne 0 -or $certificados -notcontains "Signer #1 certificate SHA-256 digest: $huella") {
         throw 'La firma de la APK no coincide con el certificado de distribución de AHRE.'
     }
-    Move-Item -LiteralPath $temporal -Destination $destino -Force
+    $aapt = Join-Path (Split-Path -Parent (Split-Path -Parent $firmador)) 'aapt.exe'
+    $destino = & (Join-Path $PSScriptRoot 'archive-signed-apk.ps1') -Archivo $temporal -Aapt $aapt
     Write-Output "APK firmada y verificada: $destino"
 } finally {
     $secreto.Dispose()
