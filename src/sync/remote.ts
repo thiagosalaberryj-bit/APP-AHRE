@@ -4,7 +4,7 @@ import {obtenerInstalacion,registrarAutorizacion,marcarRevocada} from './deviceA
 import {ErrorAutenticacion} from '../authentication/errors';
 
 export const URL_SERVIDOR = typeof process !== 'undefined'
-  ? (process.env.EXPO_PUBLIC_API_URL || 'https://ahre-server.tailc5dfc5.ts.net/api/v1').replace(/\/$/,'') : '';
+  ? (process.env.EXPO_PUBLIC_API_URL || 'https://ahre.com.ar/api/v1').replace(/\/$/,'') : '';
 export class ErrorRemoto extends Error { constructor(public estado:number,mensaje:string,public codigo?:string){super(mensaje);} }
 export interface SesionRemota { token:string; vence:number; usuario:Usuario; dispositivoId:string; generacion:number; revision:number; }
 let sesion:{localId:string;datos:SesionRemota}|null=null;

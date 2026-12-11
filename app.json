@@ -2,7 +2,7 @@
   "expo": {
     "name": "AHRE",
     "slug": "APP-AHRE",
-    "version": "0.9.5",
+    "version": "0.9.6",
     "orientation": "portrait",
     "icon": "./assets/ahre-mark.png",
     "userInterfaceStyle": "automatic",
@@ -11,7 +11,7 @@
     },
     "android": {
       "googleServicesFile": "./google-services.json",
-      "versionCode": 20,
+      "versionCode": 22,
       "adaptiveIcon": {
         "backgroundColor": "#024C42",
         "foregroundImage": "./assets/ahre-mark.png"
@@ -28,7 +28,7 @@
           "data": [
             {
               "scheme": "https",
-              "host": "ahre-server.tailc5dfc5.ts.net",
+              "host": "ahre.com.ar",
               "pathPrefix": "/invitacion/"
             }
           ],

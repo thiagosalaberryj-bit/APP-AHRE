@@ -986,7 +986,7 @@ export default function PantallaPerfil({ navigation: navegacion }: import('../na
               {icono:'phone-portrait-outline' as const,texto:'Tus registros disponibles sin conexión'},
             ].map(({icono,texto})=><View key={icono} style={estilos.filaAcerca}><Ionicons name={icono} size={21} color={tema.foco}/><Text style={estilos.textoAcerca}>{texto}</Text></View>)}
           </View>
-          <Pressable android_ripple={RETROALIMENTACION_PULSACION} accessibilityRole="link" accessibilityLabel="Visitar la web de AHRE" accessibilityHint="Abre el sitio de AHRE en el navegador." onPress={conRespuestaVisual(()=>{void Linking.openURL('https://ahre-server.tailc5dfc5.ts.net/').catch(()=>mostrarAviso('No se pudo abrir la web de AHRE. Intentá nuevamente.',{tipo:'error'}));})} style={({pressed:presionado})=>[estilos.enlaceAcerca,presionado&&estilosGlobales.botonDeshabilitado]}>
+          <Pressable android_ripple={RETROALIMENTACION_PULSACION} accessibilityRole="link" accessibilityLabel="Visitar la web de AHRE" accessibilityHint="Abre el sitio de AHRE en el navegador." onPress={conRespuestaVisual(()=>{void Linking.openURL('https://ahre.com.ar/').catch(()=>mostrarAviso('No se pudo abrir la web de AHRE. Intentá nuevamente.',{tipo:'error'}));})} style={({pressed:presionado})=>[estilos.enlaceAcerca,presionado&&estilosGlobales.botonDeshabilitado]}>
             <Ionicons name="globe-outline" size={23} color={tema.botonPrincipalTexto}/>
             <Text style={estilos.textoEnlaceAcerca}>Visitar la web de AHRE</Text>
             <Ionicons name="open-outline" size={20} color={tema.botonPrincipalTexto}/>

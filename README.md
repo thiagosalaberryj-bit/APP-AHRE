@@ -9,11 +9,11 @@
 Finanzas personales, gastos compartidos y comprobantes en una app Android con datos locales.
 
 ![Estado](https://img.shields.io/badge/Estado-En%20desarrollo-F97316?style=flat-square)
-![Versión](https://img.shields.io/badge/App-0.9.5-024C42?style=flat-square)
+![Versión](https://img.shields.io/badge/App-0.9.6-024C42?style=flat-square)
 ![Expo](https://img.shields.io/badge/Expo-SDK%2057-2563EB?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Estricto-3178C6?style=flat-square)
 
-[Documentación](docs/README.md) · [Descargas Android](https://ahre-server.tailc5dfc5.ts.net/descargas/) · [Pruebas](docs/configuracion/entorno.md#pruebas) · [Servidor](https://github.com/thiagosalaberryj-bit/SERVER-AHRE)
+[Documentación](docs/README.md) · [Descargas Android](https://ahre.com.ar/descargas/) · [Pruebas](docs/configuracion/entorno.md#pruebas) · [Servidor](https://github.com/thiagosalaberryj-bit/SERVER-AHRE)
 
 </div>
 
@@ -54,11 +54,12 @@ La URL del backend se configura con `EXPO_PUBLIC_API_URL`; ver
 [entorno y pruebas](docs/configuracion/entorno.md).
 
 El OCR nativo necesita un APK. La guía de [compilación y publicación](docs/configuracion/publicacion.md)
-explica EAS, Expo Go y el paso separado de publicar la descarga.
+explica EAS, Expo Go y el paso separado de publicar la descarga. Las tres últimas revisiones firmadas se guardan en `.expo/versiones-apk/` con su versión y código Android.
 
 ## Verificar
 
-Entrega de código coordinada **app 0.9.5 / Android 20** y **servidor 0.3.6**.
+Compilación local **app 0.9.6 / Android 22** para el servidor de IONOS en [ahre.com.ar](https://ahre.com.ar).
+Tocá **Nuevo** en la barra inferior o arrastrá hasta Escanear, Ingreso o Egreso.
 En **Perfil → Zona de peligro** podés [eliminar tus datos](docs/configuracion/reinicio-datos-pruebas.md)
 y volver a entrar con el mismo correo y contraseña.
 La [guía de Mercado Pago](docs/funcionalidades/notificaciones-mercado-pago.md#mercado-pago)

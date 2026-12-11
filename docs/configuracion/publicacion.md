@@ -42,7 +42,7 @@ Con el proyecto nativo `android/` generado, el SDK configurado en
 
 El script compila con Gradle, firma con la clave de distribución de Expo EAS
 usada en la APK pública 0.9.5 y verifica el certificado antes de guardar
-`.expo/ahre-local-firmada.apk`. Usá `-SoloFirmar` si ya generaste
+`.expo/versiones-apk/ahre-<version>-android-<versionCode>.apk`. Usá `-SoloFirmar` si ya generaste
 `android/app/build/outputs/apk/release/app-release.apk`.
 
 La credencial cifrada se prepara por usuario de Windows y se guarda en
