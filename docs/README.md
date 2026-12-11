@@ -1,8 +1,7 @@
 # Documentación de APP-AHRE
 
-Guía vigente al 19 de noviembre de 2026 para APP-AHRE 0.9.4, Android
-versionCode 19, coordinada con la release de código SERVER-AHRE 0.3.5. La APK se compiló localmente
-con el SDK de Android. [Descargas Android](https://ahre.com.ar/descargas/).
+Guía de APP-AHRE 0.9.6, Android versionCode 22. La revisión 22 se compiló
+localmente. Consultá la versión publicada en [Descargas Android](https://ahre.com.ar/descargas/).
 El [README](../README.md) presenta la app; este índice enlaza el detalle. El [estado y las verificaciones](estado-y-validacion.md)
 separan lo implementado, las pruebas automáticas, las confirmaciones del líder y
 el trabajo pendiente. Los documentos históricos de TypeScript y dependencias
@@ -80,7 +79,7 @@ conservan sus fechas; sus recuentos no sustituyen el estado más reciente.
 
 | Documento | Guía |
 | --- | --- |
-| Flujo de trabajo con Issues, Pull Requests e historial de cambios | [flujo-issues-prs-changelog](proceso/flujo-issues-prs-changelog.md) |
+| Flujo de ramas, Pull Requests e historial de cambios | [flujo-issues-prs-changelog](proceso/flujo-issues-prs-changelog.md) |
 
 ## Historial
 

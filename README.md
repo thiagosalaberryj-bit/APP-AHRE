@@ -54,11 +54,12 @@ La URL del backend se configura con `EXPO_PUBLIC_API_URL`; ver
 [entorno y pruebas](docs/configuracion/entorno.md).
 
 El OCR nativo necesita un APK. La guía de [compilación y publicación](docs/configuracion/publicacion.md)
-explica EAS, Expo Go y el paso separado de publicar la descarga.
+explica EAS, Expo Go y el paso separado de publicar la descarga. Las tres últimas revisiones firmadas se guardan en `.expo/versiones-apk/` con su versión y código Android.
 
 ## Verificar
 
-Entrega de código coordinada **app 0.9.6 / Android 21** y **servidor 0.3.6**.
+Compilación local **app 0.9.6 / Android 22** para el servidor de IONOS en [ahre.com.ar](https://ahre.com.ar).
+Tocá **Nuevo** en la barra inferior o arrastrá hasta Escanear, Ingreso o Egreso.
 En **Perfil → Zona de peligro** podés [eliminar tus datos](docs/configuracion/reinicio-datos-pruebas.md)
 y volver a entrar con el mismo correo y contraseña.
 La [guía de Mercado Pago](docs/funcionalidades/notificaciones-mercado-pago.md#mercado-pago)

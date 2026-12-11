@@ -5,7 +5,18 @@ documentación se registran en este archivo.
 
 ## [Sin publicar]
 
-## [v0.9.5] - 2026-11-20 - no estable
+### Cambiado
+
+- La app usa https://ahre.com.ar para la API alojada en IONOS, el enlace del perfil y las invitaciones de Android.
+- La barra inferior anima el indicador de la pestaña activa. Al tocar «Nuevo» se puede elegir Escanear, Ingreso o Egreso. También se puede arrastrar hasta una acción, soltar fuera para cancelar o cerrar el menú con Atrás.
+- El trabajo se organiza por ramas y cada sesión contrasta sus cambios con main.
+- Las APK firmadas se identifican por versión y revisión Android; el archivo local conserva las tres revisiones más recientes.
+
+### Entrega
+
+- App 0.9.6 / Android versionCode 22 compilada y firmada localmente con la barra nueva. La revisión 21 se publicó con el cambio de dominio.
+
+## [v0.9.5](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.5) - 2026-11-20 - no estable
 
 ### Cambiado
 
@@ -23,7 +34,7 @@ documentación se registran en este archivo.
 
 - Versión no estable para evaluación. App 0.9.5 / Android versionCode 20, coordinada con SERVER-AHRE 0.3.6.
 
-## [v0.9.4] - 2026-11-19 - no estable
+## [v0.9.4](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.4) - 2026-11-19 - no estable
 
 ### Añadido
 
@@ -53,7 +64,7 @@ documentación se registran en este archivo.
 
 - Integración mediante PR #75. Release de código coordinada con SERVER-AHRE 0.3.5.
 
-## [v0.9.3] - 2026-11-18 - no estable
+## [v0.9.3](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.3) - 2026-11-18 - no estable
 
 ### Añadido
 
@@ -160,7 +171,7 @@ documentación se registran en este archivo.
 - Integrado mediante el [PR #73](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/73).
 - Se conserva el carácter no estable y el alcance de verificación registrado en esta versión.
 
-## [v0.9.2] - 2026-11-16 - no estable
+## [v0.9.2](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.2) - 2026-11-16 - no estable
 
 ### Añadido
 
@@ -239,7 +250,7 @@ documentación se registran en este archivo.
 - Integrado mediante el [PR #72](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/72).
 - Se conserva el carácter no estable y el alcance de verificación registrado en esta versión.
 
-## [v0.9.1] - 2026-11-14 - no estable
+## [v0.9.1](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.1) - 2026-11-14 - no estable
 
 ### Cambiado
 
@@ -287,7 +298,7 @@ documentación se registran en este archivo.
 - Se conserva el aviso moderado de minimatch/fingerprint; la confirmación
   funcional no equivale a una auditoría nueva de seguridad.
 
-## [v0.9.0] - 2026-11-13 - no estable
+## [v0.9.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.0) - 2026-11-13 - no estable
 
 ### Añadido
 
@@ -391,7 +402,7 @@ documentación se registran en este archivo.
 - La persona usuaria indicó que los recorridos revisados se ven y funcionan
   igual. No se midieron tamaño del APK ni tiempos de respuesta nativos.
 
-## [v0.8.0] - 2026-11-08 - no estable
+## [v0.8.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.8.0) - 2026-11-08 - no estable
 
 ### Añadido
 
@@ -447,7 +458,7 @@ documentación se registran en este archivo.
 - Pendiente: revisión en dispositivos, enlaces/QR, WSS detrás del proxy real y
   aceptación manual sin red y navegación nativa. Preparar una build no acredita esas pruebas.
 
-## [v0.7.0] - 2026-11-05 - no estable
+## [v0.7.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.7.0) - 2026-11-05 - no estable
 
 ### Añadido
 
@@ -522,7 +533,7 @@ documentación se registran en este archivo.
 - Las funciones nativas de OCR y biometría deben comprobarse en un APK de esta
   versión. La publicación de esta release no genera ni actualiza el APK.
 
-## [v0.6.0] - 2026-11-03 - no estable
+## [v0.6.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.6.0) - 2026-11-03 - no estable
 
 ### Añadido
 
@@ -620,7 +631,7 @@ documentación se registran en este archivo.
 - Los registros históricos anteriores no se recalculan automáticamente. La
   publicación de un nuevo APK requiere comprobar OCR y biometría en Android.
 
-## [v0.5.0] - 2026-11-01 - no estable
+## [v0.5.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.5.0) - 2026-11-01 - no estable
 
 Versión preparada para revisión en el
 [PR #65](https://github.com/thiagosalaberryj-bit/APP-AHRE/pull/65), pendiente de
@@ -715,7 +726,7 @@ solicitada por el líder sin Issue asociado. La configuración usa `0.5.0` y
   OCR social en dispositivo; la confirmación posterior del APK se registra en
   la verificación del PR #65. (#18)
 
-## [v0.4.0] - 2026-10-30 - no estable
+## [v0.4.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.4.0) - 2026-10-30 - no estable
 
 Publicada como prerelease en [GitHub](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.4.0)
 sobre el commit `8906702b48281f1efe1303a3975b49e397f32063`, anterior al módulo
@@ -896,7 +907,7 @@ internos de versión `0.3.0` del commit etiquetado.
   de 2026. La guía OCR distingue esta comprobación de los escenarios manuales
   de aceptación que todavía deben registrarse individualmente. (#31)
 
-## [v0.3.0] - 2026-09-26 - no estable
+## [v0.3.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.3.0) - 2026-09-26 - no estable
 
 ### Añadido
 
@@ -1029,7 +1040,7 @@ internos de versión `0.3.0` del commit etiquetado.
   comprobante recortado se conserva en caché y no se guarda de forma permanente
   con el movimiento. (#17)
 
-## [v0.2.0] - 2026-09-24 - no estable
+## [v0.2.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.2.0) - 2026-09-24 - no estable
 
 ### Añadido
 
@@ -1094,7 +1105,7 @@ internos de versión `0.3.0` del commit etiquetado.
 - Los errores y la carga están preparados en los componentes, pero las
   pantallas no los activan por ahora.
 
-## [v0.1.0] - 2026-09-20 - no estable
+## [v0.1.0](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.1.0) - 2026-09-20 - no estable
 
 ### Añadido
 
