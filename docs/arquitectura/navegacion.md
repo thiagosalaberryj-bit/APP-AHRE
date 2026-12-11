@@ -29,9 +29,11 @@ espacio en el diseño y las consultas en reposo no activan el indicador de carga
 
 La barra inferior se implementa en `src/navigation/BottomTabBar.tsx`. Utiliza la
 paleta global, muestra íconos, identifica la pestaña activa y reserva el área
-segura inferior del dispositivo. El botón central «Nuevo» usa una sombra
-neutra y discreta. Solo aparece dentro de las cinco secciones principales
-posteriores al dashboard.
+segura inferior del dispositivo. El indicador se desplaza entre pestañas y
+respeta la preferencia de movimiento reducido. El botón central «Nuevo» abre
+Escanear, Ingreso y Egreso. Se puede tocar una acción o arrastrar desde el
+botón y soltar sobre la opción. Soltar fuera cancela el gesto y Atrás cierra
+el menú.
 
 Las pantallas de inicio, login y registro no muestran el encabezado principal ni la
 barra inferior. El Dashboard, Movimientos, Nuevo, Estadísticas y Social
