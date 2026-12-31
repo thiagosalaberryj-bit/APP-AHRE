@@ -1,4 +1,7 @@
 const MENSAJES: Readonly<Record<string, string>> = Object.freeze({
+  limite_solicitudes: 'Demasiadas solicitudes. Esperá antes de volver a intentar.',
+  servicio_no_disponible: 'El servidor no está disponible temporalmente. Intentá nuevamente más tarde.',
+  tiempo_agotado: 'El servidor tardó demasiado en responder. Intentá nuevamente.',
   datos_invalidos: 'Revisá los datos ingresados.',
   usuario_duplicado: 'Ya existe una cuenta con ese correo electrónico.',
   identidad_incompatible: 'El correo corresponde a otra identidad en el servidor. Conservamos las cuentas locales y sus pendientes sin vincularlas.',

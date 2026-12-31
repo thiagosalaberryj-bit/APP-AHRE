@@ -37,7 +37,7 @@ export async function recuperarReinicios(usuarioId: string, remota: SesionRemota
   }
   const reinicios = versiones.filter(v => (v.lote as LoteReinicio).reinicioPruebas === true);
   const sociales = versiones.filter(v => (v.lote as LoteReinicio).actualizacionSocial === true);
-  if (!reinicios.length && !sociales.length) return false;
+  if (!reinicios.length && !sociales.length) return versiones.length ? 'versiones' : 'sin_cambios';
   const ajustes = new Map<string,number>();
   for (const version of sociales) for (const [id,importe] of Object.entries((version.lote as LoteReinicio).ajustesSaldo || {})) ajustes.set(id, Math.round(((ajustes.get(id)||0)+importe)*100)/100);
   const recursos = new Set(reinicios.flatMap(v => (v.lote as LoteReinicio).recursosEliminados || []));
@@ -98,5 +98,5 @@ export async function recuperarReinicios(usuarioId: string, remota: SesionRemota
     await c.runAsync('UPDATE sync_state SET revision=? WHERE usuario_id=?', [revision, usuarioId]);
   });
   for (const aviso of avisosNativos) await cancelarAviso(aviso);
-  return true;
+  return 'aplicados';
 }

@@ -16,7 +16,11 @@ function traducirError(error:unknown):never{
   if(error instanceof ErrorAutenticacion)throw error;
   if(error instanceof ErrorRemoto){
     if(error.codigo==='protocolo_incompatible')throw new ErrorAutenticacion('servidor_incompatible');
-    if(error.estado===0)throw new ErrorAutenticacion('conexion_requerida');
+    if(error.estado===429)throw new ErrorAutenticacion('limite_solicitudes');
+    if(error.codigo==='ruta_ausente')throw new ErrorAutenticacion('servidor_incompatible');
+    if(error.codigo==='fallo_servidor')throw new ErrorAutenticacion('servicio_no_disponible');
+    if(error.codigo==='tiempo_agotado')throw new ErrorAutenticacion('tiempo_agotado');
+    if(error.temporal)throw new ErrorAutenticacion('conexion_requerida');
     if(error.codigo==='dispositivo_ocupado'||error.codigo==='dispositivo_revocado')throw new ErrorAutenticacion(error.codigo);
     if(error.estado===401)throw new ErrorAutenticacion('credenciales_invalidas');
     if(error.estado===409)throw new ErrorAutenticacion('usuario_duplicado');
@@ -54,7 +58,7 @@ export async function iniciarSesion({correo,contrasena,recordar=true,reemplazarD
       }catch(error){
         if(error instanceof ErrorRemoto&&error.codigo==='dispositivo_ocupado'&&cuenta)await marcarRevocada(cuenta.id);
         // Solo una instalación autorizada previamente puede volver a entrar offline.
-        if(!(error instanceof ErrorRemoto)||error.estado!==0||!cuenta||!claveLocal||!autorizacion||!await autorizacionVigenteLocal(autorizacion,cuenta.correo_electronico)||autorizacion.generacion<1||reemplazarDispositivo)throw error;
+        if(!(error instanceof ErrorRemoto)||!error.temporal||error.estado===429||!cuenta||!claveLocal||!autorizacion||!await autorizacionVigenteLocal(autorizacion,cuenta.correo_electronico)||autorizacion.generacion<1||reemplazarDispositivo)throw error;
       }
     }else if(!claveLocal)throw new ErrorAutenticacion('credenciales_invalidas');
     if(remota){

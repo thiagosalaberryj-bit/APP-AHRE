@@ -1,15 +1,17 @@
 import type {VistaSync} from './syncService';
 
-export function crearProgramadorSincronizacion({sincronizar,obtenerVista,estaActiva}:{sincronizar:(silenciosa:boolean)=>Promise<void>;obtenerVista:()=>Pick<VistaSync,'estado'|'pendientes'>;estaActiva:()=>boolean}){
+export function crearProgramadorSincronizacion({sincronizar,obtenerVista,estaActiva}:{sincronizar:(silenciosa:boolean)=>Promise<void>;obtenerVista:()=>Pick<VistaSync,'estado'|'pendientes'|'reintentarDesde'>;estaActiva:()=>boolean}){
   let cerrado=false,ocupado=false,pendiente=false,silenciosaPendiente=true,fallos=0;
   let trabajo:ReturnType<typeof setTimeout>|undefined,fondo:ReturnType<typeof setTimeout>|undefined;
   function programarFondo(){
     clearTimeout(fondo);fondo=undefined;
     if(cerrado||ocupado||pendiente||!estaActiva())return;
     const vista=obtenerVista();
-    const demora=vista.estado==='offline'?Math.min(30000,2000*2**Math.min(fallos,4)):['online','sesion'].includes(vista.estado)?60000:0;
     if(vista.estado==='sincronizando'&&vista.pendientes){solicitar(false,0);return;}
-    if(demora)fondo=setTimeout(()=>solicitar(true,0),demora);
+    // En reposo la próxima activación viene de una escritura, la red o el primer plano.
+    if(vista.estado!=='offline')return;
+    const demora=Math.min(30000,2000*2**Math.min(fallos,4));
+    fondo=setTimeout(()=>solicitar(true,0),Math.min(2147483647,Math.max(demora,(vista.reintentarDesde??0)-Date.now())));
   }
   function solicitar(silenciosa=false,demora=300){
     if(cerrado)return;

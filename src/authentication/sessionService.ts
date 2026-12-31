@@ -8,6 +8,17 @@ import {guardarRecordatorioIngreso,limpiarCorreoRecordado} from './loginMemory';
 
 const CLAVE_SESION = 'ahre.sesion.usuario_id';
 let usuarioIdEnMemoria: string | null = null;
+let revisionSesion = 0;
+const oyentesSesion = new Set<(usuarioId:string|null)=>void>();
+export function observarCambioSesion(oyente:(usuarioId:string|null)=>void) {
+  oyentesSesion.add(oyente);
+  return () => { oyentesSesion.delete(oyente); };
+}
+function cambiarSesion(usuarioId:string|null) {
+  revisionSesion++;
+  usuarioIdEnMemoria = usuarioId;
+  for (const oyente of oyentesSesion) oyente(usuarioId);
+}
 
 async function limpiarAlmacenamientoSeguro() {
   try {
@@ -37,12 +48,12 @@ export async function crearSesion(usuarioId: string, recordar = true) {
       await SecureStore.deleteItemAsync(CLAVE_SESION);
     }
   } catch (_error) {
-    usuarioIdEnMemoria = null;
+    cambiarSesion(null);
     await limpiarAlmacenamientoSeguro();
     throw new ErrorAutenticacion('sesion_no_disponible');
   }
 
-  usuarioIdEnMemoria = usuario.id;
+  cambiarSesion(usuario.id);
   return usuario;
 }
 
@@ -55,25 +66,30 @@ export async function obtenerIdentificadorSesionGuardado() {
 }
 
 export async function obtenerSesionActual() {
+  const revision = revisionSesion;
   let usuarioId = usuarioIdEnMemoria;
 
   if (!usuarioId) {
     usuarioId = await obtenerIdentificadorSesionGuardado();
   }
 
-  if (!usuarioId) {
+  if (!usuarioId || revision !== revisionSesion) {
     return { usuario: null, inconsistente: false };
   }
 
   const usuario = await autenticacionRepositorio.consultarUsuarioActivoPorId(usuarioId);
   if(usuario&&URL_SERVIDOR){
     const autorizacion=await consultarAutorizacion(usuario.id);
-    if(!await autorizacionVigenteLocal(autorizacion,usuario.correo_electronico)){
-      usuarioIdEnMemoria=null;await limpiarAlmacenamientoSeguro();return {usuario:null,inconsistente:false};
+    const vigente=await autorizacionVigenteLocal(autorizacion,usuario.correo_electronico);
+    if(revision!==revisionSesion)return {usuario:null,inconsistente:false};
+    if(!vigente){
+      cambiarSesion(null);await limpiarAlmacenamientoSeguro();return {usuario:null,inconsistente:false};
     }
   }
+  // Una lectura pendiente del contador no puede reabrir una sesión anterior.
+  if(revision!==revisionSesion)return {usuario:null,inconsistente:false};
   if (!usuario) {
-    usuarioIdEnMemoria = null;
+    cambiarSesion(null);
     const sesionLimpiada = await limpiarAlmacenamientoSeguro();
     if (!sesionLimpiada) {
       throw new ErrorAutenticacion('sesion_no_disponible');
@@ -93,7 +109,7 @@ export async function comprobarSesion() {
 
 export async function cerrarSesion() {
   const anterior=usuarioIdEnMemoria||await obtenerIdentificadorSesionGuardado();
-  usuarioIdEnMemoria = null;
+  cambiarSesion(null);
   try {
     await SecureStore.deleteItemAsync(CLAVE_SESION);
     await limpiarCorreoRecordado();

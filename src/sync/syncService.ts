@@ -3,13 +3,14 @@ import {iniciarActividadReinicio} from '../development/testResetState';
 import { ejecutarConConexion, ejecutarLecturaConConexion } from '../database/connectionQueue';
 import { obtenerSesionActual } from '../authentication/sessionService';
 import { prepararCuentaLocal, aplicarCambios, consultarReparacion, aplicarReparacion, restaurarReparacion } from './journal';
-import { ErrorRemoto, URL_SERVIDOR, disponibilidadServidor, obtenerSesionRemota, solicitarRemoto } from './remote';
+import { ErrorRemoto, URL_SERVIDOR, registrarRed, sinInternet, obtenerSesionRemota, solicitarRemoto } from './remote';
 import { TABLAS_SYNC, type CambioSync, type VersionSync } from './protocol';
 import {consultarAutorizacion,marcarRevocada,esPruebaLocal} from './deviceAuthorization';
-import {contarRegistrosPendientes} from './pendingService';
+import {contarYPublicarPrivados} from './pendingService';
+import {avisarPendientesSociales} from '../social/online/onlineStore';
 
 export type EstadoSync='local'|'comprobando'|'sincronizando'|'offline'|'online'|'sesion'|'conflicto'|'revocado';
-export interface VistaSync {estado:EstadoSync;pendientes:number;detalle?:string;}
+export interface VistaSync {estado:EstadoSync;pendientes:number;detalle?:string;reintentarDesde?:number;}
 let vista:VistaSync={estado:'comprobando',pendientes:0},enCurso:{usuarioId:string;promesa:Promise<void>}|null=null;
 const oyentes=new Set<(v:VistaSync)=>void>();
 export const observarSincronizacion=(oyente:(v:VistaSync)=>void)=>{oyentes.add(oyente);oyente(vista);return()=>{oyentes.delete(oyente);};};
@@ -17,30 +18,19 @@ export const obtenerVistaSincronizacion=()=>vista;
 export async function actualizarCantidadPendientes(){
   const {usuario}=await obtenerSesionActual();if(!usuario)return;
   if(esPruebaLocal(await consultarAutorizacion(usuario.id),usuario.correo_electronico))return;
-  const pendientes=await contarRegistrosPendientes(usuario.id);
+  const pendientes=await contarYPublicarPrivados(usuario.id);
   publicar({...vista,pendientes});
 }
-function publicar(v:VistaSync){vista=v;for(const oyente of oyentes)oyente(v);}
-let comprobandoConexion=false;
-// Sonda ligera: no descarga lotes ni muestra carga cuando la conexión sigue bien.
-export async function comprobarConexionServidor():Promise<boolean>{
-  if(comprobandoConexion||enCurso||!URL_SERVIDOR)return false;
-  comprobandoConexion=true;
-  try{
-    const {usuario}=await obtenerSesionActual();if(!usuario)return false;
-    if(esPruebaLocal(await consultarAutorizacion(usuario.id),usuario.correo_electronico))return false;
-    const inicial=vista;
-    try{
-      await solicitarRemoto('/health',undefined,undefined,2500);
-      if((await obtenerSesionActual()).usuario?.id!==usuario.id)return false;
-      return vista.estado==='offline';
-    }catch(error){
-      if(error instanceof ErrorRemoto&&error.estado===0&&vista===inicial&&(await obtenerSesionActual()).usuario?.id===usuario.id){
-        publicar({...vista,estado:'offline',detalle:'Sin conexión con el servidor. Tus datos se conservan localmente.'});
-      }
-      return false;
-    }
-  }finally{comprobandoConexion=false;}
+function publicar(v:VistaSync){
+  if(sinInternet()&&['online','sincronizando','comprobando','offline'].includes(v.estado)){
+    v={...v,estado:'offline',detalle:'Sin conexión a Internet. Tus datos se conservan localmente.'};
+  }
+  vista=v;
+  for(const oyente of oyentes)oyente(vista);
+}
+export function actualizarConexion(disponible:boolean|null){
+  registrarRed(disponible);
+  if(disponible===false)publicar(vista);
 }
 function validarVersiones(entrada:unknown):{lotes:VersionSync[];mas:boolean} {
   if(!entrada||typeof entrada!=='object'||!('lotes' in entrada)||!Array.isArray(entrada.lotes)||!('mas' in entrada)||typeof entrada.mas!=='boolean')throw new Error('Respuesta de sincronización inválida.');
@@ -82,7 +72,7 @@ async function ejecutar(usuarioId:string,silenciosa=false) {
     if(!usuarioId){publicar({estado:'local',pendientes:0});return;}
     const autorizacion=await consultarAutorizacion(usuarioId);
     if(autorizacion?.revocada){
-      const n=await contarRegistrosPendientes(usuarioId);
+      const n=await contarYPublicarPrivados(usuarioId);
       publicar({estado:'revocado',pendientes:n,detalle:'Instalación desvinculada. Pendientes conservados.'});return;
     }
     const actual=await obtenerSesionActual();
@@ -90,24 +80,31 @@ async function ejecutar(usuarioId:string,silenciosa=false) {
     const remota=await obtenerSesionRemota(usuarioId);
     if(remota)await restaurarEstadoInicial(usuarioId,remota);
     await ejecutarConConexion(c=>prepararCuentaLocal(c,usuarioId));
-    const contar=()=>contarRegistrosPendientes(usuarioId);
+    const contar=()=>contarYPublicarPrivados(usuarioId);
     pendientes=await contar();
     let proximoRecuento=Date.now()+250;
     if(!remota){
       if(!URL_SERVIDOR){publicar({estado:'local',pendientes});return;}
-      try{await solicitarRemoto('/health');}catch{/* La disponibilidad se informa sin confundirla con una sesión vencida. */}
-      publicar({estado:disponibilidadServidor()===false?'offline':'sesion',pendientes});return;
+      publicar({estado:sinInternet()?'offline':'sesion',pendientes});return;
     }
     const reconectando=vista.estado==='offline'||vista.estado==='comprobando';
     if(pendientes||!silenciosa||vista.estado!=='online')publicar({estado:reconectando||!pendientes?'comprobando':'sincronizando',pendientes});
-    await solicitarRemoto('/auth/status',undefined,remota.token);
-    if(await recuperarReinicios(usuarioId,remota,validarVersiones))pendientes=await contar();
+    // GET /sync ya valida sesión y dispositivo antes de leer las versiones.
+    // Si rechaza el acceso, la cola queda intacta y no se inicia ningún POST.
+    const recuperacion=await recuperarReinicios(usuarioId,remota,validarVersiones);
+    if(recuperacion==='aplicados'){
+      avisarPendientesSociales(usuarioId);
+      pendientes=await contar();
+    }
+    // La recuperación ya consultó el cursor. Volver a leer si hubo versiones o envíos.
+    let mas=recuperacion!=='sin_cambios';
     if(pendientes)publicar({estado:'sincronizando',pendientes});
     // Un único consumidor. Nunca usar Promise.all para enviar estos lotes.
     while(true) {
       if((await obtenerSesionActual()).usuario?.id!==usuarioId)return;
       const fila=await ejecutarLecturaConConexion(c=>c.getFirstAsync<{lote:string}>('SELECT lote FROM sync_outbox WHERE usuario_id=? ORDER BY secuencia LIMIT 1',[usuarioId]));
       if(!fila)break;
+      mas=true;
       const datos=await ejecutarLecturaConConexion(async c=>({generacion:(await c.getFirstAsync<{generacion:number}>('SELECT generacion FROM sync_batch_authorization WHERE usuario_id=? AND lote=?',[usuarioId,fila.lote]))?.generacion,base:Number((await c.getFirstAsync<{revision:number}>('SELECT revision FROM sync_state WHERE usuario_id=?',[usuarioId]))?.revision||0),filas:await c.getAllAsync<{cambio:string}>('SELECT cambio FROM sync_outbox WHERE usuario_id=? AND lote=? ORDER BY secuencia',[usuarioId,fila.lote])}));
       if(datos.generacion!==remota.generacion)throw new ErrorRemoto(409,'Hay cambios de otra autorización. Se conservan sin enviarlos.','generacion_distinta');
       const cambios=datos.filas.map(f=>JSON.parse(f.cambio) as CambioSync);
@@ -138,7 +135,6 @@ async function ejecutar(usuarioId:string,silenciosa=false) {
         proximoRecuento=Date.now()+250;
       }
     }
-    let mas=true;
     while(mas) {
       if((await obtenerSesionActual()).usuario?.id!==usuarioId)return;
       const revision=await ejecutarLecturaConConexion(async c=>Number((await c.getFirstAsync<{revision:number}>('SELECT revision FROM sync_state WHERE usuario_id=?',[usuarioId]))?.revision||0));
@@ -165,14 +161,14 @@ async function ejecutar(usuarioId:string,silenciosa=false) {
   } catch(error) {
     if(error instanceof ErrorRemoto&&error.codigo==='pendientes_nuevos')return ejecutar(usuarioId,silenciosa);
     // El cierre por error también debe mostrar la cantidad real tras los ACK recibidos.
-    try {if(usuarioId)pendientes=await contarRegistrosPendientes(usuarioId);} catch {/* Conservar el error original de SQLite. */}
+    try {if(usuarioId)pendientes=await contarYPublicarPrivados(usuarioId);} catch {/* Conservar el error original de SQLite. */}
     if(error instanceof ErrorRemoto&&['dispositivo_revocado','generacion_distinta'].includes(error.codigo||'')){
       const eraActual=(await obtenerSesionActual()).usuario?.id===usuarioId;
       await marcarRevocada(usuarioId);
       if(eraActual)publicar({estado:'revocado',pendientes,detalle:error.message});
       return;
     }
-    publicar({estado:error instanceof ErrorRemoto?(error.estado===0?'offline':error.estado===401?'sesion':'conflicto'):'conflicto',pendientes,detalle:error instanceof Error?error.message:'No se pudo sincronizar.'});
+    publicar({estado:error instanceof ErrorRemoto?(error.temporal?'offline':error.estado===401?'sesion':'conflicto'):'conflicto',pendientes,reintentarDesde:error instanceof ErrorRemoto?error.reintentarDesde:undefined,detalle:error instanceof Error?error.message:'No se pudo sincronizar.'});
   }
 }
 export function sincronizarCuenta(usuarioId:string,silenciosa=false):Promise<void> {

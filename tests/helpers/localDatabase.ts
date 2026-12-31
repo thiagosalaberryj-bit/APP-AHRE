@@ -25,9 +25,10 @@ type ServiciosIntegraciones = typeof import('../../src/mercadoPago/mercadoPagoSe
 type ServiciosRecurrencias = typeof import('../../src/recurrences/recurrenceService.ts');
 type ServiciosReinicio = typeof import('../../src/development/dataResetService.ts') & typeof import('../../src/development/testResetState.ts');
 
-type ServiciosSync = typeof import('../../src/sync/syncService.ts') & typeof import('../../src/sync/remote.ts') & typeof import('../../src/sync/deviceAuthorization.ts') & typeof import('../../src/sync/pendingService.ts') & Pick<typeof import('../../src/sync/journal.ts'),'observarCambiosLocales'> & typeof import('../../src/database/connectionQueue.ts') & typeof import('../../src/database/transactions.ts');
+type ServiciosSync = typeof import('../../src/sync/syncService.ts') & typeof import('../../src/sync/remote.ts') & typeof import('../../src/sync/deviceAuthorization.ts') & typeof import('../../src/sync/pendingService.ts') & Pick<typeof import('../../src/sync/journal.ts'),'observarCambiosLocales'> & typeof import('../../src/database/connectionQueue.ts') & typeof import('../../src/database/transactions.ts')
+  & Pick<typeof import('../../src/social/online/onlineStore.ts'),'leerIdsSalasOnline'|'guardarDatosOnline'>;
 
-export async function preparar(prueba: import('node:test').TestContext, desarrollo = true, remoto?:{url:string;fetch:typeof fetch;almacenamiento?:Map<string,string>;base?:DatabaseSync;registrarSql?:(sql:string)=>void;reloj?:(new () => Date) & Pick<typeof Date,'now'|'parse'|'UTC'>}) {
+export async function preparar(prueba: import('node:test').TestContext, desarrollo = true, remoto?:{url:string;fetch:typeof fetch;almacenamiento?:Map<string,string>;base?:DatabaseSync;registrarSql?:(sql:string)=>void;reloj?:(new () => Date) & Pick<typeof Date,'now'|'parse'|'UTC'>}, leerFuente = (archivo:string) => readFile(archivo,'utf8')) {
   const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const base = remoto?.base || new DatabaseSync(':memory:');
   if (!remoto?.base) prueba.after(() => base.close());
@@ -76,7 +77,7 @@ export async function preparar(prueba: import('node:test').TestContext, desarrol
   }));
   const cargar = async (identificador: string): Promise<Module> => {
     if (modulos.has(identificador)) return modulos.get(identificador)!;
-    const pendiente = readFile(identificador, 'utf8').then(codigo =>
+    const pendiente = leerFuente(identificador).then(codigo =>
       new SourceTextModule(compilarFuente(codigo, identificador), { context: contexto, identifier: identificador }));
     modulos.set(identificador, pendiente);
     return pendiente;
@@ -95,6 +96,7 @@ export async function preparar(prueba: import('node:test').TestContext, desarrol
     export * from './src/database/repositories/index.ts';
     export * from './src/database/initialization.ts';
     export * from './src/social/socialService.ts';
+    export {leerIdsSalasOnline,guardarDatosOnline} from './src/social/online/onlineStore.ts';
     export * from './src/statistics/statisticsService.ts';
     export * from './src/recurrences/recurrenceService.ts';
     export * from './src/sync/syncService.ts';

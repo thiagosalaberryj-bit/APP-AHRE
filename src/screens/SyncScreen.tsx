@@ -107,7 +107,7 @@ export default function PantallaSincronizacion({navigation:navegacion}:import('.
           <View style={estilos.iconoEstado}>{ocupado?<PuntosCarga color={tema.foco}/>:<Ionicons name={datos.soloLocal?'phone-portrait-outline':vista.estado==='online'?'cloud-done-outline':vista.estado==='offline'?'cloud-offline-outline':'cloud-upload-outline'} size={24} color={tema.foco}/>}</View>
           <View style={estilos.flexible}>
             <Text style={estilos.etiqueta}>ESTADO ACTUAL</Text>
-            <Text accessibilityLiveRegion="polite" style={estilos.titulo}>{vista.estado==='online'&&datos.total?'Cambios pendientes de confirmar':TEXTOS_SYNC[vista.estado]}</Text>
+            <Text accessibilityLiveRegion="polite" style={estilos.titulo}>{vista.estado==='online'&&datos.total?'Cambios pendientes de confirmar':vista.estado==='offline'&&vista.detalle?vista.detalle:TEXTOS_SYNC[vista.estado]}</Text>
           </View>
         </View>
         <View style={estilos.metricas}>

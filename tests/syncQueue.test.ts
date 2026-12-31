@@ -85,7 +85,16 @@ test('recuperar por ID no permite reenviar pendientes de una autorización revoc
 async function escenario(prueba:TestContext,instrumentacion:{registrarSql?:(sql:string)=>void;reloj?:(new () => Date) & Pick<typeof Date,'now'|'parse'|'UTC'>}={}) {
   let revision=0,offline=false,perderRespuesta=false,conflicto=false;
   const recibidos:LoteSync[]=[],aceptados=new Map<string,number>(),contenidos=new Map<string,string>();
+  let sondas=0;
+  const llamadas:string[]=[];
+  let rechazo:401|403|undefined;
   const transporte:typeof fetch=async(_url,opciones)=>{
+    const ruta=new URL(String(_url)).pathname.replace('/api/v1/','/');
+    llamadas.push((opciones?.method||'GET')+' '+ruta);
+    if(rechazo&&ruta==='/sync'&&opciones?.method!=='POST'){
+      return Response.json({codigo:rechazo===403?'dispositivo_revocado':undefined},{status:rechazo});
+    }
+    if(String(_url).endsWith('/health'))sondas++;
     if(offline)throw new Error('sin red');
     if(opciones?.method==='POST') {
       const lote=JSON.parse(String(opciones.body)) as LoteSync;recibidos.push(lote);
@@ -104,12 +113,34 @@ async function escenario(prueba:TestContext,instrumentacion:{registrarSql?:(sql:
   const usuario=await e.usuariosRepositorio.crear({id:randomUUID(),nombre:'Sincronización',correo_electronico:'sync@example.test',activo:1});
   await e.guardarSesionRemota(usuario.id,{token:'a'.repeat(64),vence:Date.now()+86400000,usuario,dispositivoId:await e.obtenerInstalacion(),generacion:1,revision:0},false);
   await e.crearSesion(usuario.id,false);
-  await e.sincronizarCuenta(usuario.id);recibidos.length=0;
+  await e.sincronizarCuenta(usuario.id);recibidos.length=0;llamadas.length=0;
   const deposito=()=>e.depositosRepositorio.crear({usuario_id:usuario.id,nombre:'Nuevo',tipo:'efectivo',saldo_inicial:1000,icono:'cash-outline',fecha_creacion:'2020-01-01T00:00:00.000Z'});
   const movimiento=(depositoId:string)=>e.movimientosRepositorio.crear({deposito_id:depositoId,tipo:'egreso',categoria:'alimentacion',monto:50,descripcion:'Compra offline',fecha_hora:new Date().toISOString()});
   const cola=()=>e.base.prepare('SELECT lote,cambio FROM sync_outbox WHERE usuario_id=? ORDER BY secuencia').all(usuario.id);
-  return {...e,usuario,deposito,movimiento,cola,recibidos,aceptados,desconectar:()=>{offline=true;},conectar:()=>{offline=false;},perderRespuesta:()=>{perderRespuesta=true;},crearConflicto:()=>{conflicto=true;}};
+  return {...e,usuario,deposito,movimiento,cola,recibidos,aceptados,llamadas,rechazar:(estado:401|403)=>{rechazo=estado;},sondas:()=>sondas,desconectar:()=>{offline=true;},conectar:()=>{offline=false;},perderRespuesta:()=>{perderRespuesta=true;},crearConflicto:()=>{conflicto=true;}};
 }
+
+test('la lectura inicial de versiones verifica la sesión sin una consulta HTTP previa',async t=>{
+  const e=await escenario(t);
+  await e.sincronizarCuenta(e.usuario.id);
+  assert.deepEqual(e.llamadas,['GET /sync']);
+  e.llamadas.length=0;
+  await e.deposito();
+  await e.sincronizarCuenta(e.usuario.id);
+  assert.deepEqual(e.llamadas,['GET /sync','POST /sync','GET /sync']);
+  assert.equal(e.cola().length,0);
+});
+
+for(const estado of [401,403] as const)test('la lectura inicial rechazada con '+estado+' conserva el lote sin enviar',async t=>{
+  const e=await escenario(t);
+  await e.deposito();
+  const cola=e.cola();
+  assert.ok(cola.length);
+  e.rechazar(estado);
+  await e.sincronizarCuenta(e.usuario.id);
+  assert.deepEqual(e.llamadas,['GET /sync']);
+  assert.deepEqual(e.cola(),cola);
+});
 
 test('la cola sube primero el depósito y luego el movimiento, con el saldo en su mismo lote',async prueba=>{
   const e=await escenario(prueba);e.desconectar();
@@ -158,8 +189,9 @@ test('un primer registro sin conexión no crea cuenta ni pendientes locales',asy
 test('un servidor sin desplegar o en mantenimiento requiere conexión para el primer ingreso',async prueba=>{
   for(const codigo of [404,503]) {
     const e=await preparar(prueba,true,{url:'http://127.0.0.1/api/v1',fetch:async()=>Response.json({error:'no disponible'},{status:codigo})});
-    await assert.rejects(e.registrarUsuario({nombre:'Local',correo:`local${codigo}@example.test`,contrasena:'ClaveLocal123!',confirmacion:'ClaveLocal123!'}),/Conectate/);
-    await assert.rejects(e.iniciarSesion({correo:`local${codigo}@example.test`,contrasena:'ClaveLocal123!',recordar:false}),/Conectate/);
+    const motivo=codigo===404?/necesita actualizarse/:/temporalmente/;
+    await assert.rejects(e.registrarUsuario({nombre:'Local',correo:`local${codigo}@example.test`,contrasena:'ClaveLocal123!',confirmacion:'ClaveLocal123!'}),motivo);
+    await assert.rejects(e.iniciarSesion({correo:`local${codigo}@example.test`,contrasena:'ClaveLocal123!',recordar:false}),motivo);
     assert.equal((await e.obtenerSesionActual()).usuario,null);
     assert.equal(e.base.prepare('SELECT COUNT(*) n FROM sync_outbox').get()!.n,0);
   }
@@ -240,6 +272,81 @@ test('los pendientes usan la hora de escritura local y no la fecha histórica de
   assert.ok(e.base.prepare('SELECT COUNT(*) n FROM sync_local_dates').get()!.n);
   e.conectar();await e.sincronizarCuenta(e.usuario.id);
   assert.equal(e.base.prepare('SELECT COUNT(*) n FROM sync_local_dates').get()!.n,0);
+});
+
+test('al reanudar se lee una vez un cursor vacío y se recuperan versiones nuevas sin reenviar datos',async t=>{
+  let revision=0,lecturas=0,envios=0;
+  const e=await preparar(t,true,{url:'https://ahre.test/api/v1',fetch:async (url,opciones)=>{
+    const ruta=new URL(String(url));
+    if(ruta.pathname.endsWith('/sync')&&opciones?.method==='POST'){
+      envios++;
+      return Response.json({revision:++revision});
+    }
+    if(ruta.pathname.endsWith('/sync')){
+      lecturas++;
+      const desde=Number(ruta.searchParams.get('desde'));
+      return Response.json({mas:false,lotes:desde<revision?[{revision,lote:{id:'remoto',generacion:1,cambios:[]}}]:[]});
+    }
+    return Response.json({revision,generacion:1});
+  }});
+  const usuario=await e.usuariosRepositorio.crear({id:randomUUID(),nombre:'Sesión',correo_electronico:'reanudar@example.test',activo:1});
+  await e.guardarSesionRemota(usuario.id,{token:'a'.repeat(64),vence:Date.now()+86400000,usuario,dispositivoId:await e.obtenerInstalacion(),generacion:1,revision:0},false);
+  await e.crearSesion(usuario.id,false);
+  await e.sincronizarSesion();
+  assert.equal(e.obtenerVistaSincronizacion().estado,'online');
+  lecturas=0;envios=0;
+  await e.sincronizarSesion(true);
+  assert.equal(lecturas,1);
+  revision++;
+  await e.sincronizarSesion(true);
+  assert.equal(e.obtenerVistaSincronizacion().estado,'online');
+  assert.equal(e.base.prepare('SELECT revision FROM sync_state WHERE usuario_id=?').get(usuario.id)!.revision,revision);
+  assert.equal(envios,0);
+});
+
+test('cuatro nubes comparten un total privado y social sin leer fichas y lo aíslan al cambiar de cuenta',async t=>{
+  const sql:string[]=[];
+  const e=await escenario(t,{registrarSql:consulta=>sql.push(consulta)});
+  const esperar=()=>new Promise<void>(resolver=>setImmediate(resolver));
+  const deposito=await e.deposito();
+  await e.movimiento(deposito.id);
+  e.base.prepare('INSERT INTO comandos_sociales_locales(id,usuario_id,sala_id,datos,error,fecha_creacion) VALUES(?,?,?,?,?,?)')
+    .run('comando',e.usuario.id,'sala','{"tipo":"cerrar"}','Revisar','2026-12-01');
+  const totales=[-1,-1,-1,-1];
+  sql.length=0;
+  const dejar=totales.map((_,i)=>e.observarCantidadPendientes(n=>{totales[i]=n;}));
+  t.after(()=>dejar.forEach(f=>f()));
+  await esperar();
+  assert.equal(sql.filter(s=>s.includes('AS sociales')).length,1);
+  assert.ok(!sql.some(s=>s.includes('SELECT g.tabla')||s.includes('SELECT id,datos,error')));
+  async function verificar(){
+    await esperar();
+    const {total}=await e.consultarPendientes();
+    assert.deepEqual(totales,Array(4).fill(total));
+    return total;
+  }
+  const inicial=await verificar();
+  assert.ok(inicial>1);
+  await e.guardarDatosOnline(e.usuario.id,'solicitud-pendiente:1',{datos:{texto:'Ingreso'}});
+  assert.equal(await verificar(),inicial+1);
+  await e.sincronizarSesion();
+  assert.equal(await verificar(),2);
+  await e.deposito();
+  await e.actualizarCantidadPendientes();
+  assert.ok(await verificar()>2);
+  const otra=await e.usuariosRepositorio.crear({id:randomUUID(),nombre:'Otra',correo_electronico:'otra-nube@example.test',activo:1});
+  await e.registrarAutorizacion(otra.id,await e.obtenerInstalacion(),1);
+  await e.crearSesion(otra.id,false);
+  const nuevo=await verificar();
+  await e.guardarDatosOnline(e.usuario.id,'solicitud-pendiente:2',{datos:{texto:'Anterior'}});
+  assert.equal(await verificar(),nuevo);
+  await e.cerrarSesion();
+  assert.equal(await verificar(),0);
+  dejar.forEach(f=>f());
+  sql.length=0;
+  await e.guardarDatosOnline(e.usuario.id,'solicitud-pendiente:3',{datos:{texto:'Cerrada'}});
+  await esperar();
+  assert.ok(!sql.some(s=>s.includes('AS sociales')));
 });
 
 test('la última sincronización exitosa persiste por cuenta y los fallos no la reemplazan',async prueba=>{
@@ -338,20 +445,102 @@ test('guardar y desactivar un depósito disparan la sincronización sin abrir la
   assert.ok(e.recibidos.some(l=>l.cambios.some(c=>c.tabla==='depositos'&&c.datos.activo===0)));
 });
 
-test('la sonda detecta pérdida y recuperación de conexión sin movimientos ni abrir pantallas',async prueba=>{
-  const e=await escenario(prueba);const cantidad=e.recibidos.length;
-  assert.equal(await e.comprobarConexionServidor(),false);
-  assert.equal(e.obtenerVistaSincronizacion().estado,'online');
-  e.desconectar();
-  await e.comprobarConexionServidor();
+test('Android avisa del corte sin sonda y recuperar red no confirma pendientes hasta sincronizar',async t=>{
+  const e=await escenario(t);
+  const inicial=e.sondas();
+  e.actualizarConexion(false);
   assert.equal(e.obtenerVistaSincronizacion().estado,'offline');
-  e.conectar();
-  assert.equal(await e.comprobarConexionServidor(),true);
-  // Encontrar red no equivale a confirmar datos: el tick espera la sincronización.
+  assert.match(e.obtenerVistaSincronizacion().detalle!,/Internet/);
+  await e.deposito();
+  await e.sincronizarSesion();
+  assert.ok(e.cola().length);
+  assert.equal(e.recibidos.length,0);
+  e.actualizarConexion(true);
   assert.equal(e.obtenerVistaSincronizacion().estado,'offline');
+  assert.equal(e.disponibilidadServidor(),null);
   await e.sincronizarSesion();
   assert.equal(e.obtenerVistaSincronizacion().estado,'online');
-  assert.equal(e.recibidos.length,cantidad);
+  assert.equal(e.recibidos.length,1);
+  assert.equal(e.cola().length,0);
+  assert.equal(e.sondas(),inicial);
+});
+
+test('sin módulo de red una sincronización real detecta el fallo y se recupera sin sondas',async t=>{
+  const e=await escenario(t);
+  e.desconectar();
+  await e.sincronizarSesion();
+  assert.equal(e.obtenerVistaSincronizacion().estado,'offline');
+  assert.match(e.obtenerVistaSincronizacion().detalle!,/servidor/);
+  e.conectar();
+  await e.sincronizarSesion();
+  assert.equal(e.obtenerVistaSincronizacion().estado,'online');
+  assert.equal(e.sondas(),0);
+});
+
+test('la espera de un correo no bloquea el ingreso de otra cuenta en el mismo teléfono',async t=>{
+  let llamadas=0;
+  const e=await preparar(t,true,{url:'https://ahre.test',fetch:async ()=>{
+    llamadas++;
+    if(llamadas===1)return Response.json({codigo:'limite_solicitudes'},{status:429,headers:{'Retry-After':'30'}});
+    if(llamadas===3)return Response.json({codigo:'servicio_ocupado'},{status:503,headers:{'Retry-After':'15'}});
+    return Response.json({});
+  }});
+  const ingresar=(correo:string)=>e.solicitarRemoto('/auth/login',{correo});
+  await assert.rejects(ingresar('Uno@ejemplo.test'),{estado:429});
+  await assert.rejects(ingresar('  uno@ejemplo.test '),{estado:429});
+  await ingresar('dos@ejemplo.test');
+  assert.equal(llamadas,2);
+  await assert.rejects(ingresar('tres@ejemplo.test'),{estado:503,temporal:true});
+  assert.equal(e.disponibilidadServidor(),true);
+});
+
+test('HTTP distingue el recurso eliminado, la ruta, los permisos, la saturación y el tiempo agotado',async t=>{
+  let respuesta=()=>Response.json({});
+  let llamadas=0,ahora=Date.now();
+  class Reloj extends Date {static override now(){return ahora;}}
+  const e=await preparar(t,true,{url:'https://ahre.test',reloj:Reloj,fetch:async (url,opciones)=>{
+    llamadas++;
+    if(String(url).endsWith('/lento'))return new Promise<Response>((_,rechazar)=>{
+      opciones!.signal!.addEventListener('abort',()=>rechazar(new Error('cancelada')));
+    });
+    return respuesta();
+  }});
+  for(const [estado,mensaje,temporal] of [
+    [401,'Sesión vencida.',false],[403,'Acceso denegado.',false],[404,'Sala no disponible.',false],
+    [404,'Ruta no disponible.',true],[405,'Método no admitido.',true],[500,'Error.',true],[503,'Mantenimiento.',true],
+  ] as const){
+    respuesta=()=>Response.json({error:mensaje},{status:estado});
+    await assert.rejects(e.solicitarRemoto('/social/salas/1'),{estado,temporal});
+  }
+  respuesta=()=>new Response('<html>404</html>',{status:404});
+  await assert.rejects(e.solicitarRemoto('/social/salas/1'),{estado:404,codigo:'ruta_ausente'});
+  respuesta=()=>Response.json({error:'La sala fue eliminada.',codigo:'recurso_social_ausente'},{status:404});
+  await assert.rejects(e.solicitarRemoto('/social/salas/1'),{estado:404,codigo:'recurso_social_ausente',temporal:false});
+  respuesta=()=>Response.json({error:'Sala no disponible.',codigo:'ruta_ausente'},{status:404});
+  await assert.rejects(e.solicitarRemoto('/social/salas/1'),{estado:404,codigo:'ruta_ausente',temporal:true});
+  respuesta=()=>Response.json({},{status:429,headers:{'Retry-After':'30'}});
+  await assert.rejects(e.solicitarRemoto('/sync?desde=1'),{estado:429,reintentarDesde:ahora+30000});
+  const antes=llamadas;
+  respuesta=()=>Response.json({});
+  await assert.rejects(e.solicitarRemoto('/sync?desde=2'),{estado:429});
+  assert.equal(llamadas,antes);
+  await e.solicitarRemoto('/otra');
+  ahora+=30000;
+  await e.solicitarRemoto('/sync?desde=2');
+  assert.equal(llamadas,antes+2);
+  respuesta=()=>Response.json({codigo:'capacidad_websocket'},{status:503,headers:{'Retry-After':'15'}});
+  const ticket=()=>e.solicitarRemoto('/social/realtime-ticket',{});
+  await assert.rejects(ticket(),{estado:503,codigo:'capacidad_websocket',temporal:true,reintentarDesde:ahora+15000});
+  assert.equal(e.disponibilidadServidor(),true);
+  const trasSaturacion=llamadas;
+  respuesta=()=>Response.json({});
+  await assert.rejects(ticket(),{estado:503});
+  assert.equal(llamadas,trasSaturacion);
+  await e.solicitarRemoto('/social/eventos?desde=1');
+  ahora+=15000;
+  await ticket();
+  assert.equal(llamadas,trasSaturacion+2);
+  await assert.rejects(e.solicitarRemoto('/lento',undefined,undefined,5),{estado:0,codigo:'tiempo_agotado'});
 });
 
 test('un contenido confirmado distinto restaura el respaldo pendiente y reconoce el ACK original',async t=>{

@@ -3,17 +3,33 @@ import {ejecutarLecturaConConexion} from '../../database/connectionQueue';
 import {ejecutarTransaccion} from '../../database/transactions';
 import type {RespuestaSala,ComandoOnline,GastoOnline,PendienteOnline,SalaOnline} from './types';
 
-const oyentes=new Set<()=>void>();
-export function observarSocialOnline(oyente:()=>void){oyentes.add(oyente);return()=>{oyentes.delete(oyente);};}
-export function avisarSocialOnline(){for(const oyente of oyentes)oyente();}
+const oyentes=new Set<(afectaRecordatorios?:boolean)=>void>();
+const avisosRemotos=new Set<()=>void>();
+export function observarAvisoRemoto(oyente:()=>void){
+  avisosRemotos.add(oyente);
+  return ()=>{avisosRemotos.delete(oyente);};
+}
+export function avisarCambioRemoto(){for(const oyente of avisosRemotos)oyente();}
+const oyentesPendientes=new Set<(usuarioId:string)=>void>();
+export function observarPendientesSociales(oyente:(usuarioId:string)=>void){
+  oyentesPendientes.add(oyente);
+  return ()=>{oyentesPendientes.delete(oyente);};
+}
+export function avisarPendientesSociales(usuarioId:string){
+  for(const oyente of oyentesPendientes)oyente(usuarioId);
+}
+export function observarSocialOnline(oyente:(afectaRecordatorios?:boolean)=>void){oyentes.add(oyente);return()=>{oyentes.delete(oyente);};}
+export function avisarSocialOnline(afectaRecordatorios=true){for(const oyente of oyentes)oyente(afectaRecordatorios);}
 export async function guardarCacheSala(usuarioId:string,respuesta:RespuestaSala){
   if(!respuesta?.sala?.id||!Array.isArray(respuesta.sala.gastos)||!Array.isArray(respuesta.sala.participantes)||!Number.isSafeInteger(respuesta.sala.revision)||typeof respuesta.personaPropiaId!=='string')throw new Error('Respuesta de sala inválida.');
-  await ejecutarTransaccion(async c=>{
+  const datos=JSON.stringify(respuesta);
+  const cambio=await ejecutarTransaccion(async c=>{
     const previa=await c.getFirstAsync<{datos:string}>('SELECT datos FROM salas_online_locales WHERE usuario_id=? AND sala_id=?',[usuarioId,respuesta.sala.id]);
     if(previa&&(JSON.parse(previa.datos) as RespuestaSala).sala.revision>respuesta.sala.revision)return;
-    await c.runAsync('INSERT INTO salas_online_locales(usuario_id,sala_id,datos,administrador,persona_propia_id,fecha_actualizacion) VALUES(?,?,?,?,?,?) ON CONFLICT(usuario_id,sala_id) DO UPDATE SET datos=excluded.datos,administrador=excluded.administrador,persona_propia_id=excluded.persona_propia_id,fecha_actualizacion=excluded.fecha_actualizacion',[usuarioId,respuesta.sala.id,JSON.stringify(respuesta),respuesta.administrador?1:0,respuesta.personaPropiaId,new Date().toISOString()]);
+    await c.runAsync('INSERT INTO salas_online_locales(usuario_id,sala_id,datos,administrador,persona_propia_id,fecha_actualizacion) VALUES(?,?,?,?,?,?) ON CONFLICT(usuario_id,sala_id) DO UPDATE SET datos=excluded.datos,administrador=excluded.administrador,persona_propia_id=excluded.persona_propia_id,fecha_actualizacion=excluded.fecha_actualizacion',[usuarioId,respuesta.sala.id,datos,respuesta.administrador?1:0,respuesta.personaPropiaId,new Date().toISOString()]);
     if(respuesta.administrador)await c.runAsync('UPDATE salas SET publicada=1,fecha_actualizacion=? WHERE id=? AND usuario_id=? AND publicada=0',[new Date().toISOString(),respuesta.sala.id,usuarioId]);
-  });avisarSocialOnline();
+    return previa?.datos!==datos;
+  });avisarSocialOnline(!!cambio);
 }
 export async function confirmarComandoOnline(usuarioId:string,pendiente:PendienteOnline,sala:SalaOnline){
   await ejecutarTransaccion(async c=>{
@@ -23,7 +39,7 @@ export async function confirmarComandoOnline(usuarioId:string,pendiente:Pendient
     if(sala.id!==pendiente.sala_id||!Number.isSafeInteger(sala.revision))throw new Error('Confirmación de sala inválida.');
     if(sala.revision>=respuesta.sala.revision)await c.runAsync('UPDATE salas_online_locales SET datos=?,fecha_actualizacion=? WHERE usuario_id=? AND sala_id=?',[JSON.stringify({...respuesta,sala}),new Date().toISOString(),usuarioId,sala.id]);
     await c.runAsync('DELETE FROM comandos_sociales_locales WHERE id=? AND usuario_id=?',[pendiente.id,usuarioId]);
-  });avisarSocialOnline();
+  });avisarPendientesSociales(usuarioId);avisarSocialOnline();
 }
 type FilaSala = { sala_id: string; datos: string; fecha_actualizacion: string };
 
@@ -164,5 +180,10 @@ export async function leerIdsSalasOnline(usuarioId: string) {
   ));
   return filas.map(fila => fila.sala_id);
 }
-export async function guardarDatosOnline(usuarioId:string,clave:string,datos:unknown){await ejecutarTransaccion(c=>c.runAsync('INSERT INTO datos_sociales_online(usuario_id,clave,datos) VALUES(?,?,?) ON CONFLICT(usuario_id,clave) DO UPDATE SET datos=excluded.datos',[usuarioId,clave,JSON.stringify(datos)]));avisarSocialOnline();}
+export async function guardarDatosOnline(usuarioId:string,clave:string,datos:unknown){
+  const resultado=await ejecutarTransaccion(c=>c.runAsync('INSERT INTO datos_sociales_online(usuario_id,clave,datos) VALUES(?,?,?) ON CONFLICT(usuario_id,clave) DO UPDATE SET datos=excluded.datos WHERE datos<>excluded.datos',[usuarioId,clave,JSON.stringify(datos)]));
+  if(clave==='cursores-eventos')return;
+  if(clave.startsWith('solicitud-pendiente:'))avisarPendientesSociales(usuarioId);
+  avisarSocialOnline(!!resultado.changes&&(clave==='deudas'||clave==='operaciones'));
+}
 export async function leerDatosOnline<T>(usuarioId:string,clave:string,defecto:T){return ejecutarLecturaConConexion(async c=>{const fila=await c.getFirstAsync<{datos:string}>('SELECT datos FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuarioId,clave]);return fila?JSON.parse(fila.datos) as T:defecto;});}

@@ -1,1 +1,1 @@
-{"platforms":["android"],"android":{"modules":["expo.modules.recurrenceworker.ModuloRecurrencias","expo.modules.recurrenceworker.ModuloAlarmasExactas"]}}
+{"platforms":["android"],"android":{"modules":["expo.modules.recurrenceworker.ModuloRecurrencias","expo.modules.recurrenceworker.ModuloAlarmasExactas","expo.modules.recurrenceworker.ModuloConectividad"]}}
