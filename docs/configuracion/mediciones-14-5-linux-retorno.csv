@@ -1,0 +1,7 @@
+ronda,sistema,fase,sesiones,via_frontend,pongs,web,gasto_verificado
+1,linux,A,10,10,10,200,1
+1,linux,directa,10,0,10,200,1
+1,linux,B,10,0,10,200,1
+1,linux,B_sin_web,10,0,10,502,1
+1,linux,frente_repuesto,10,0,10,200,1
+1,linux,A_restaurada,10,10,10,200,1

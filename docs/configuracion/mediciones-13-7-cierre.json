@@ -1,0 +1,177 @@
+[
+  {
+    "version": "despues",
+    "inicio": "2026-12-22T15:47:57.473Z",
+    "base": {
+      "api": {
+        "sql": 12911,
+        "sondeos": 0,
+        "cpu": 2265,
+        "rss": 125.97,
+        "heap": 38.75,
+        "pico": 233.84,
+        "conexiones": 10,
+        "ocupadas": 0,
+        "cola": 0,
+        "picoCola": 21,
+        "bloqueos": 0
+      },
+      "w": {
+        "sql": 15,
+        "sondeos": 5,
+        "cpu": 186,
+        "rss": 73.71,
+        "heap": 14.61,
+        "pico": 79.23,
+        "conexiones": 5,
+        "ocupadas": 0,
+        "cola": 0,
+        "picoCola": 0,
+        "paginas": 0,
+        "errores": 0
+      },
+      "mysql": {
+        "Innodb_log_waits": 0,
+        "Innodb_redo_log_checkpoint_lsn": 361746619,
+        "Innodb_redo_log_current_lsn": 365011388,
+        "Innodb_redo_log_logical_size": 3265024,
+        "Innodb_row_lock_waits": 18,
+        "Threads_connected": 17,
+        "Threads_running": 2,
+        "Innodb_deadlocks": 0
+      },
+      "cola": {
+        "pendientes": "0",
+        "completos": "0",
+        "reservas": "0"
+      },
+      "alertas": 0
+    }
+  },
+  {
+    "version": "despues",
+    "abrirMs": 15006.05,
+    "avisosSupervisor": 119,
+    "pagos": 1600,
+    "host": {
+      "http": 118960,
+      "tcp": 3315,
+      "wss": 2800,
+      "tcpGlobal": 6115
+    },
+    "frente": {
+      "http": 118960,
+      "tcp": 3272,
+      "wss": 2800,
+      "tcpGlobal": 4447
+    },
+    "rutas": {
+      "POST /social/realtime-ticket": {
+        "n": 2800,
+        "p50": 201.56,
+        "p95": 245.26,
+        "p99": 251.72,
+        "max": 341.01
+      },
+      "GET /social/eventos": {
+        "n": 80000,
+        "p50": 201.07,
+        "p95": 202.65,
+        "p99": 217.67,
+        "max": 340.69
+      },
+      "GET /sync": {
+        "n": 34000,
+        "p50": 200.98,
+        "p95": 203.13,
+        "p99": 231.71,
+        "max": 294.6
+      },
+      "POST /sync": {
+        "n": 2000,
+        "p50": 216.51,
+        "p95": 233.68,
+        "p99": 248.34,
+        "max": 264.31
+      },
+      "GET /mercado-pago/consultas": {
+        "n": 160,
+        "p50": 200.93,
+        "p95": 202.52,
+        "p99": 202.79,
+        "max": 202.89
+      }
+    }
+  },
+  {
+    "version": "despues",
+    "fin": "2026-12-22T17:47:57.925Z",
+    "gastos": 2000,
+    "eventos": 8160,
+    "final": {
+      "api": {
+        "sql": 665710,
+        "sondeos": 0,
+        "cpu": 55796,
+        "rss": 151.81,
+        "heap": 42.99,
+        "pico": 151.81,
+        "conexiones": 10,
+        "ocupadas": 0,
+        "cola": 0,
+        "picoCola": 0,
+        "bloqueos": 0
+      },
+      "w": {
+        "sql": 7899,
+        "sondeos": 1273,
+        "cpu": 2015,
+        "rss": 84.93,
+        "heap": 22.24,
+        "pico": 84.93,
+        "conexiones": 5,
+        "ocupadas": 0,
+        "cola": 0,
+        "picoCola": 0,
+        "paginas": 160,
+        "errores": 0
+      },
+      "mysql": {
+        "Innodb_log_waits": 0,
+        "Innodb_redo_log_checkpoint_lsn": 391626064,
+        "Innodb_redo_log_current_lsn": 391626064,
+        "Innodb_redo_log_logical_size": 512,
+        "Innodb_row_lock_waits": 961,
+        "Threads_connected": 17,
+        "Threads_running": 2,
+        "Innodb_deadlocks": 0
+      },
+      "cola": {
+        "pendientes": "0",
+        "completos": "160",
+        "reservas": "0"
+      },
+      "alertas": 0
+    }
+  },
+  {
+    "muestras": 7054,
+    "duracion_ms": 7215947,
+    "rss_max": 989.48,
+    "cpu_max": 42.13,
+    "cpu_ms": [
+      55125,
+      1890.62,
+      222984.38,
+      237625,
+      71718.75
+    ],
+    "rss_mib": [
+      233.62,
+      85.07,
+      34.68,
+      72.06,
+      625.46
+    ]
+  }
+]

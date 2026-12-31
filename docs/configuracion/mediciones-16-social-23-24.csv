@@ -1,0 +1,7 @@
+revision,ronda,cola_local_ms,post_fin_ms,primer_aviso_wss_ms,ultimo_ack_ms,fin_envio_ms,ambos_listos_ms,http_dos_clientes,copias_por_cliente,eventos_restantes
+23,1,1,685,687,1357,3981,3981,23,1,0
+23,2,0,353,354,706,3235,3235,23,1,0
+23,3,0,355,354,700,3225,3225,23,1,0
+24,1,1,671,673,1340,841,1340,7,1,0
+24,2,0,348,350,692,520,692,7,1,0
+24,3,0,345,348,688,516,688,7,1,0

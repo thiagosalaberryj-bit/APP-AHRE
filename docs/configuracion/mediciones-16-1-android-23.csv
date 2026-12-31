@@ -1,0 +1,11 @@
+revision,serie,ronda,frio_android_ms,caliente_android_ms,frio_limite_inferior_ms,frio_limite_superior_ms,caliente_limite_inferior_ms,caliente_limite_superior_ms,huella_ms,cierre_dialogo_ms,primera_coincidencia_inicio_ms,retorno_coincidencia_inicio_ms
+23,inicio,1,734,113,864,2091,0,930,,,1529,239
+23,inicio,2,745,103,864,1999,235,1538,,,1462,878
+23,inicio,3,718,105,858,1995,217,1477,,,1463,852
+23,inicio,4,711,114,838,1949,263,1482,,,1423,858
+23,inicio,5,696,103,823,1916,235,1546,,,1394,889
+23,panel,1,695,134,0,13646,394,1543,12280,12783,13168,1080
+23,panel,2,801,125,0,5313,395,1520,3930,4436,4789,1049
+23,panel,3,709,144,3663,4808,0,963,2841,3346,4326,410
+23,panel,4,755,115,3679,4842,366,1464,2852,3356,4364,988
+23,panel,5,714,150,3475,4561,404,1531,2693,3198,4086,1052

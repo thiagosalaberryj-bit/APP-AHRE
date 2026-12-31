@@ -1,0 +1,13 @@
+revision,entorno,historial,filas_mes,operacion,mediana_ms,maximo_ms,llamadas_adaptador,base_mib
+22,node_sqlite_memoria,10000,7000,detalle,3.07,3.12,7,15.32
+22,node_sqlite_memoria,10000,7000,primera,0.16,0.23,4,15.32
+22,node_sqlite_memoria,10000,7000,ultima,1.21,1.25,4,15.32
+22,node_sqlite_memoria,50000,35000,detalle,17.53,18.45,7,72.36
+22,node_sqlite_memoria,50000,35000,primera,0.17,0.25,4,72.36
+22,node_sqlite_memoria,50000,35000,ultima,5.76,5.84,4,72.36
+22,node_sqlite_memoria,100000,70000,detalle,50.99,55.68,7,144.13
+22,node_sqlite_memoria,100000,70000,primera,0.19,0.26,4,144.13
+22,node_sqlite_memoria,100000,70000,ultima,16.28,17.58,4,144.13
+22,node_sqlite_memoria,500000,350000,detalle,351.75,354.86,7,720.29
+22,node_sqlite_memoria,500000,350000,primera,0.19,0.3,4,720.29
+22,node_sqlite_memoria,500000,350000,ultima,136.52,138.01,4,720.29

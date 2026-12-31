@@ -1,0 +1,10 @@
+ronda,variante,ticket,upgrade,reintento_s,repuesto,salud
+1,antes,503,503,15,1,200
+1,host,503,503,15,1,200
+1,ambos,503,503,15,1,200
+2,host,503,503,15,1,200
+2,ambos,503,503,15,1,200
+2,antes,503,503,15,1,200
+3,ambos,503,503,15,1,200
+3,antes,503,503,15,1,200
+3,host,503,503,15,1,200
