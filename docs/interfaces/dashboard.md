@@ -110,13 +110,14 @@ estado vacío. «Ver todos» y la flecha del balance abren la pestaña Movimient
 
 ## Carga, errores y actualización
 
-Al abrir el Dashboard o cuando vuelve a tomar el foco, la pantalla vuelve a
-consultar la sesión y la información financiera. En la primera consulta muestra
+Al abrir el Dashboard o cuando vuelve a tomar el foco, la pantalla valida
+la sesión y solo vuelve a leer las cifras si la revisión local cambió o falta.
+En la primera consulta muestra
 el balance como «—» hasta obtenerlo y agrega las listas al recibir los datos,
 sin esqueletos. Al volver a tomar el foco conserva los datos
-visibles mientras espera la actualización. Si falla una consulta, se muestra
-un aviso y un estado con la acción «Reintentar»; la ausencia de depósitos o
-movimientos no se trata como error.
+visibles mientras espera la actualización. Si falla una lectura de la misma cuenta,
+se conservan las cifras con un mensaje, la hora de la última lectura local y
+«Reintentar». Si cambia la cuenta, se descartan los datos anteriores.
 
 Las lecturas se hacen exclusivamente mediante la base local. Al volver a tomar
 el foco, la pantalla conserva el contenido ya visible mientras actualiza la

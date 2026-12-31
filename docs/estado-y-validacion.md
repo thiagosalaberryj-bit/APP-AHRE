@@ -1,7 +1,25 @@
 # Estado y validación de AHRE
 
-Referencia vigente al **19 de noviembre de 2026**, APP-AHRE 0.9.4 / Android
-versionCode 19, coordinada con la release de código SERVER-AHRE 0.3.5.
+## Rama de rendimiento · 21/12/2026
+
+Se ejecutaron 679 pruebas de la app y 134 del backend con MySQL 8.4.3
+aislado. Pasaron todas, sin omisiones. También se verificaron los tipos de
+ambos proyectos. La [comparación de las doce etapas](revision-rendimiento-infraestructura.md#etapa-12--validación-final)
+separa los ensayos de controladores, SQLite y WebSocket de las mediciones
+pendientes en Android y en el VPS. No se publicó una versión nueva.
+
+## App 0.9.6 · 15/12/2026
+
+La revisión Android 22 está publicada en [Descargas](https://ahre.com.ar/descargas/).
+El servidor de referencia es SERVER-AHRE 0.3.7. La consulta pública de salud
+respondió con protocolo 3 y reglas de negocio 2. El catálogo, HTTPS y la
+asociación de enlaces de Android respondieron correctamente. Quedan pendientes
+las mediciones en un teléfono y la verificación interna del VPS.
+
+En la versión publicada se comprobaron los tipos y 593 casos locales de la app,
+con cero fallos y 49 omisiones por falta de MySQL aislado. Consultá la
+[revisión y el avance de la rama](revision-rendimiento-infraestructura.md).
+Las entradas anteriores conservan sus versiones y resultados históricos.
 
 ## App 0.9.4 · 19/11/2026
 

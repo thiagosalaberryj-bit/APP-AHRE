@@ -147,13 +147,60 @@ transportado en los subprotocolos del socket; no se ponen tokens permanentes en 
 Las suscripciones se autorizan por canal, se revalidan ante cada evento y tienen heartbeat.
 Los eventos se guardan dentro de la transacción y se despachan después del commit.
 El despachador recupera el registro persistido tras reinicios de la instancia única.
-La app recupera por HTTP los eventos posteriores a sus cursores y confirma los cursores
-solo después de actualizar sus instantáneas; las revisiones evitan retroceder datos.
-La app consulta eventos cada 15 segundos, incluso como respaldo del socket.
-Descarga instantáneas cuando hay novedades, pendientes por enviar, al iniciar o
-reanudar y al menos cada 60 segundos como reconciliación. Sin novedades no
-reescribe el caché. La web conserva su consulta de respaldo cada 15 segundos.
-Volver del segundo plano recupera datos antes de presentarlos actualizados.
+El [controlador de Social](../../src/social/online/onlineController.tsx)
+observa la ruta visible, la sesión, la red y el primer plano. En el resumen
+Social sigue la cuenta, salas y acuerdos online. Para una sala compartida
+abierta sigue la cuenta y esa sala. Los detalles locales sin vínculo y el
+listado de la agenda no necesitan socket. En el Panel y Estadísticas, ni
+las deudas pendientes ni las salas guardadas activan la conexión.
+
+El [transporte compartido](../../src/sync/realtime.ts) solicita un ticket
+cuando hay demanda. Al perder el acceso, al pasar a segundo plano o al salir
+el último interesado cancela las esperas y cierra. El protocolo v1 carece
+de baja individual. Al quitar canales y quedar otros activos se renueva la
+conexión para descartar los anteriores. Una nueva suscripción lleva `desde`.
+La respuesta `recuperar` con `hasta` habilita las confirmaciones para ese canal.
+
+Para Social, cada aviso recupera por HTTP desde el último cursor mediante
+`verificar=1`. Se recorren las páginas y se persisten los recursos antes del
+cursor de la cuenta. Después se confirma al servidor. El mapa tiene un único
+escritor. Si falla SQLite, una nueva entrega vuelve a partir del cursor
+anterior. Los ID son globales y admiten saltos. Una marca eliminada exige
+reconstruir el estado y leer los cambios posteriores a la marca de reconstrucción.
+El latido puede pedir otra recuperación si falta la confirmación.
+
+Al entrar, reanudar, recibir un push social o volver a estar online se revisan
+las novedades y la cola por HTTP. Si falta WebSocket, la suscripción sigue sin
+confirmarse o la API es anterior, se mantiene la comprobación de 15 s solo
+durante el uso. Social reserva un lugar de los 100 para Mercado Pago.
+Las salas que exceden el límite tienen respaldo HTTP mientras se ven en el
+listado. Las deudas también emiten al canal de usuario. La web de invitados
+conserva su propio mecanismo.
+
+Al enviar una solicitud de texto, el panel espera la confirmación del trabajo
+ya encolado por `guardarSolicitudOnline`. Si es el único envío y no hay
+comandos, selecciones financieras ni incorporaciones pendientes, se comprueba
+la cola privada, se envía la solicitud y se actualiza la sala. Un corte tras
+el envío conserva el ID para reintentar. Si hay más operaciones o se pide
+otra sincronización mientras se ejecuta la primera, se mantiene la revisión
+completa. La confirmación del cursor por WebSocket sigue siendo independiente.
+
+El primer ingreso conserva la apertura inmediata si hay canales activos.
+Cuando una cuenta activa pierde la red, el controlador marca el corte.
+Al volver a estar en línea distribuye el pedido de ticket entre 0 y 3 s.
+La recuperación HTTP de la pantalla puede avanzar durante esa espera.
+Si solo cae el socket, el primer reintento se reparte entre 0,5 y 3,5 s.
+Sin indicación del servidor, el intervalo crece con los fallos hasta
+un máximo de 30 s. Salir de la cuenta o quitar la última suscripción
+cancela el reintento. Ver [el ensayo de reconexión](../revision-rendimiento-infraestructura.md#etapa-135--reconexiones-masivas).
+
+Si el ticket devuelve 503 con `capacidad_websocket`, la API sigue disponible.
+Para el próximo intento se respeta el mayor plazo entre `Retry-After` y la
+reconexión progresiva. Se añade una demora aleatoria inferior a un segundo
+cuando hay una espera pendiente del servidor. La espera por ruta se separa
+por cuenta local cuando se reconoce su token. El respaldo HTTP puede seguir
+recuperando eventos. La cuota de tickets del servidor es independiente de
+las demás acciones autenticadas de Social.
 
 Revocar una instalación bloquea nuevos envíos y conserva sus pendientes.
 Retirar una participación impide acceso futuro a la sala; las cuentas mantienen acceso

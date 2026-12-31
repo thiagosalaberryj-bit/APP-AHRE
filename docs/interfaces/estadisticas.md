@@ -176,6 +176,16 @@ inferior reutiliza las cards de movimientos, con su fecha dentro y sin
 encabezados repetidos por día. El estado vacío permite seguir cambiando el
 período. Todos estos estilos son locales al detalle y admiten ambos temas.
 
+El detalle comparte la [ventana de tarjetas](../../src/movements/useHistoryWindow.tsx)
+con Movimientos. Las tarjetas alejadas se sustituyen por el espacio medido
+del bloque para poder volver sin perder la posición.
+
+La lista comienza con hasta 50 tarjetas. Si quedan filas, al bajar hasta que
+**Cargar más movimientos** se hace visible, se agrega la página siguiente.
+También se puede tocar el botón. Durante la lectura se bloquea el
+doble toque. Si falla, **Reintentar cargar movimientos** conserva las filas
+visibles. La cantidad, el promedio y el importe corresponden al mes completo.
+
 El detalle de categoría suma los movimientos de la categoría, el tipo y el mes
 seleccionados. Sus filas usan la descripción, fecha y hora, y monto. Al abrir
 una fila se muestra el detalle de movimiento con tipo, categoría, monto,
@@ -189,20 +199,19 @@ en el rango. Un rango completamente vacío muestra el estado sin información.
 Los depósitos se resuelven en SQLite mediante `deposito_id`.
 
 En el detalle de categoría, una tarjeta contiene el icono, el nombre destacado y
-su descripción en un tono secundario. Los selectores de mes y año quedan juntos
-bajo ese encabezado y comparten el estilo de los filtros de Estadísticas; ambos
-abren una lista de opciones. La lista de años termina en el actual y nunca
+su descripción en un tono secundario. Se elige el mes tocando una barra y
+el año desde la lista de opciones. La lista de años termina en el actual y nunca
 ofrece años futuros. Si la cuenta se creó este año, incluye también el año
 anterior. Una línea gris separa los selectores del resultado mensual, que indica
 la cantidad de movimientos y el total del período. La evolución anual usa barras
 con importe visible por mes; tocar una fila selecciona ese mes y consulta sus
 movimientos. El encabezado también identifica la familia de la categoría. El
 total usa signo compacto y color según sea ingreso o egreso.
-Si el período está vacío, se informa «No hay movimientos en este período» y la
+Si el período está vacío, se informa «Sin movimientos este mes» y la
 lista no muestra filas ficticias.
 
-Los detalles y gráficos se vuelven a consultar al recuperar el foco de la
-pantalla, conservando los datos visibles si no cambió la consulta. La carga
+Al recuperar el foco, el detalle vuelve a la primera página y los gráficos
+se actualizan. La carga
 inicial no muestra textos intermedios de «Buscando movimientos locales»; los
 gráficos aparecen al completar la lectura. Al cambiar el período o el tipo se
 retiran los resultados anteriores para no mostrarlos bajo un filtro distinto.

@@ -568,8 +568,11 @@ espera la confirmación del receptor. Informar un pago no reduce el pendiente ha
 su confirmación. Las deudas compartidas no ofrecen eliminación privada del acuerdo.
 Las acciones online del detalle reutilizan los estilos globales de botones
 principales y secundarios. No hay un botón «Actualizar acuerdos»: el controlador
-recupera cambios por WebSocket y consulta cada 15 segundos como respaldo mientras
-la app está activa. Las propuestas ofrecen «Aceptar» y «Rechazar» en una fila
+recupera cambios por WebSocket durante la colaboración y por HTTP al reanudar.
+La conexión se libera al volver al Panel aunque haya deudas abiertas.
+El [contrato de recuperación](../arquitectura/social-online-recurrencias.md#conectividad-y-tiempo-real)
+conserva el respaldo para un servidor anterior o una suscripción sin confirmar.
+Las propuestas ofrecen «Aceptar» y «Rechazar» en una fila
 con separación entre botones; rechazar conserva los registros privados anteriores
 de ambas partes. Solo si hay deudas locales compatibles se ofrece seleccionarlas
 para evitar duplicarlas; sin coincidencias, aceptar incorpora la deuda online.

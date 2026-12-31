@@ -62,10 +62,11 @@ depósito, categoría, fecha, hora y frecuencia real. Si el registro dejó de es
 disponible, muestra un mensaje controlado y permite regresar. Si falla la
 consulta, ofrece reintentar o volver.
 
-Al recuperar el foco después de regresar de otra pantalla, Movimientos vuelve
-a consultar la sesión, las opciones reales de categoría y depósito, el total y
-la primera página. Así se reflejan los ingresos o egresos creados mientras la
-pestaña estaba fuera de foco.
+Al recuperar el foco, Movimientos comprueba la sesión y la revisión local.
+Si siguen vigentes, conserva las páginas y los meses abiertos. Si hubo una
+escritura, vuelve a leer las opciones, el total, los meses y la primera
+página. Las cargas incompletas o fallidas se descartan al salir. Un cambio
+de sesión invalida el historial anterior.
 
 ## Estados y rendimiento
 

@@ -266,6 +266,11 @@ Con reducir movimiento se desactivan la pulsación y el desplazamiento; la nube
 con flecha permanece estática. No se interpreta una conexión
 wifi como confirmación de que los datos llegaron al servidor.
 
+Los encabezados comparten un contador por sesión. Se cuentan los registros
+privados agrupados por tabla e identificador, los comandos de sala y las
+solicitudes pendientes, incluidos los que requieren revisión. La primera nube
+inicia la lectura y la última libera la suscripción. Al cambiar de cuenta se
+descarta el resultado anterior, incluso si seguía en curso.
 
 La pantalla de Sincronización consulta sus pendientes al entrar y al recibir
 avisos. Las actualizaciones de fondo conservan el contenido sin mostrar otra
@@ -498,6 +503,10 @@ sin mostrar éxito. El bloqueo de interacción se mantiene durante toda la
 secuencia. Los tiempos se definen en `ANIMACION_ACCION`, dentro de
 `src/styles/globalStyles.ts`, y se coordinan con `useActionCompletion.ts`;
 no se agregan esperas a la navegación ni a las selecciones.
+
+La acción «Enviar solicitud» de una sala muestra «Listo» al terminar el envío
+y la actualización de la sala, sin completar el mínimo de carga. Conserva el
+segundo de confirmación y el bloqueo contra los toques repetidos.
 
 Los estilos globales se reutilizan por tema y Reducir movimiento comparte una
 consulta/suscripción nativa. Las pestañas principales programan su carga tras

@@ -36,6 +36,32 @@ desarrollo. No se borra una base existente automáticamente. Cuando el esquema
 se estabilice para una versión publicada, los cambios posteriores usarán
 nuevas migraciones incrementales para conservar los datos al actualizar.
 
+### Compatibilidad de la revisión 23
+
+Importa con qué esquema se creó `ahre.db`. Las revisiones probadas usan
+`user_version = 1`, por lo que instalar una APK posterior sobre la anterior
+no vuelve a ejecutar el esquema inicial.
+
+En PC se creó una base SQLite en memoria por revisión con el código histórico,
+una cuenta ficticia, dos depósitos y un egreso por depósito. Se reabrió cada
+base con el código de la 23. Las doce conservaron las filas de usuario,
+depósitos, movimientos y cola de sincronización. Los controles de integridad
+y claves foráneas pasaron en todas. La lectura de la cuenta dio dos resultados.
+
+- **Revisiones 16 a 22**. Se pudo consultar el usuario y verificar ambos
+  saldos y el recuento de movimientos sin migrar la base.
+- **Revisiones 11 a 15**. La consulta del usuario activo falló porque falta
+  `usuarios.apellido`. También faltan campos de origen de deudas de Social.
+  Para conservar estas bases hace falta resolver la compatibilidad antes de
+  actualizar. Las bases anteriores a la 11 quedan fuera de esta prueba.
+
+Antes de actualizar un teléfono con datos reales, comprobar la versión de
+origen y el respaldo, incluidos los cambios que aún no se enviaron. Si el
+origen es incierto, comprobar la estructura en una copia autorizada con
+`PRAGMA table_info(usuarios)` y `PRAGMA table_info(deudas)`. No desinstalar
+ni borrar el almacenamiento de la aplicación. Este ensayo local no comprueba
+el ingreso remoto ni la instalación de un teléfono particular.
+
 ## Esquema inicial
 
 Los identificadores son `TEXT PRIMARY KEY` y se generan localmente como UUID.
@@ -98,7 +124,40 @@ SQLite ni se insertan de nuevo al iniciar.
 - Las eliminaciones físicas quedan bloqueadas mientras haya referencias. Las
   claves estables no se pueden cambiar desde los repositorios.
 
+## Resumen de depósito en bases nuevas
+
+El esquema inicial agrega dos tablas locales sin `rowid`. La clave de
+`resumen_categorias_local` reúne depósito y categoría para contar todo el
+historial. La de `resumen_impactos_local` reúne depósito y bloque UTC de 15
+minutos para sumar el impacto firmado desde el inicio del mes local. Es una
+unidad de agrupación de fechas. No programa tareas ni demora la actualización.
+Los ajustes de saldo se siguen leyendo de `historial_saldos_deposito`.
+
+Los triggers de `movimientos` aplican las altas, descuentan las bajas y
+reemplazan el aporte anterior al editar. Se eliminan los grupos vacíos.
+Las reversiones conservan el movimiento original y su compensación. Todo
+se confirma o revierte en la misma transacción. Solo se sincronizan los
+datos originales. Si la base anterior carece del resumen o el corte divide
+un bloque, el repositorio calcula el resultado sobre el historial.
+No se agregó una migración ni se deben borrar bases de usuarios.
+
 ## Índices
+
+En la etapa 10, los índices de movimientos por depósito, fecha general,
+categoría y tipo terminan en `fecha_hora DESC, id DESC`. La paginación
+usa el par `(fecha_hora,id) < (?,?)` tanto en el historial como en el detalle
+de categoría. El cambio está en el esquema inicial. Una base ya creada
+mantiene sus índices anteriores. Usar una base de prueba nueva para medir.
+Las [operaciones de Mercado Pago](../funcionalidades/notificaciones-mercado-pago.md#almacenamiento-local-de-operaciones)
+aprovechan la clave primaria existente de `integraciones_locales`.
+
+La etapa 11 agrega en el esquema inicial el índice parcial
+`integraciones_revision_mp` para las claves `mp:op:`. Agrupa por usuario y
+filtro visible, ordena por fecha descendente y desempata por clave. La
+expresión SQL y la consulta comparten las constantes del esquema. Las
+instalaciones de desarrollo que ya tienen la tabla siguen funcionando sin
+el índice, pero pueden ordenar todas las filas. La medición de apertura
+corresponde a una base nueva. No se requiere borrar datos reales.
 
 La migración crea índices para los filtros previstos por el diseño:
 

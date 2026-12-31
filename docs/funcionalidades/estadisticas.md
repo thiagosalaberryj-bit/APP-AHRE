@@ -9,9 +9,8 @@ consultas unen `movimientos` con `depositos` y limitan cada resultado al usuario
 de la sesión activa.
 
 No se consulta backend ni servicios de Internet. Los filtros, agrupaciones,
-sumatorias y detalles funcionan offline. Al volver a Estadísticas se vuelven a
-consultar los datos para reflejar movimientos agregados o editados mientras la
-pantalla no tenía el foco.
+sumatorias y detalles funcionan offline. Al volver a Estadísticas se valida
+la sesión y la revisión local para detectar cambios ocurridos en otra pantalla.
 
 ## Filtro por tipo
 
@@ -73,26 +72,27 @@ El resumen muestra categoría, importe, participación y cantidad de movimientos
 Al abrir una categoría se envían su identificador, tipo, año y mes seleccionados.
 Una consulta local obtiene los doce totales mensuales de esa categoría y tipo;
 la interfaz crea también las posiciones sin resultados con total cero. Otra
-consulta, limitada al mes, obtiene el total, la cantidad y las filas reales de
-movimientos junto con el nombre del depósito. Las filas conservan descripción,
+consulta obtiene el total y la cantidad de todo el mes filtrado y las primeras
+50 filas con el nombre del depósito. Las filas conservan descripción,
 fecha, hora e importe y abren el detalle existente del movimiento.
+
+Cada página siguiente usa la fecha y el ID de la última fila, ambos en orden
+descendente. SQLite vuelve a aplicar los filtros de cuenta, tipo, categoría,
+período, búsqueda, depósitos e importe. El avance evita recalcular el resumen
+mensual y la evolución anual. Al cambiar de período o perder el foco se
+descartan respuestas pendientes. Al volver se consulta la primera página.
 
 El selector de año termina en el actual y no ofrece futuros. Su primer año es
 el de creación de la cuenta, con la excepción del año previo cuando la cuenta
 se creó durante el actual.
 La tarjeta del detalle presenta el icono, el nombre de la categoría y su
-descripción. Los selectores de mes y año aparecen juntos con el estilo de los
-filtros de Estadísticas y abren listas de opciones. Una línea gris los separa
-del resultado mensual, que muestra la cantidad de movimientos y el importe
+descripción. El resultado mensual muestra la cantidad de movimientos y el importe
 total. La evolución anual conserva las doce barras, muestra sus importes y
 permite tocar un mes para consultar sus movimientos. Cada barra también expone
 su importe y la acción mediante su etiqueta de accesibilidad.
 
-El detalle vuelve a consultar SQLite al recuperar el foco y al cambiar de mes.
-Cuando el mes no tiene movimientos, el resumen mensual muestra un único estado
-vacío y la lista no repite el mensaje. La evolución anual conserva los meses
-vacíos si hay actividad en otros meses del año. Si no hubo actividad de la
-categoría en todo el año, se omite el gráfico vacío.
+Cuando el mes no tiene movimientos, la lista informa «Sin movimientos este mes».
+La evolución anual conserva los doce meses disponibles para elegir otro período.
 
 ## Estrategia monetaria
 
@@ -116,5 +116,13 @@ Todas usan parámetros enlazados para usuario, tipo, fechas y categoría. Las
 fechas se guardan en ISO 8601 UTC; los límites se generan con fechas locales de
 inicio de día y fin exclusivo, y las expresiones SQLite `strftime(...,
 'localtime')` asignan día o mes según la zona local del dispositivo. Los índices
-existentes de fecha, tipo y categoría apoyan estas consultas; no se requiere
-cambio del esquema.
+de fecha, tipo y categoría del esquema inicial incluyen el ID como desempate.
+
+Estadísticas mantiene una consulta para los dos gráficos mientras la revisión local siga vigente.
+El último resultado de cada gráfico se identifica por usuario, tipo,
+filtros comunes y rango. Las columnas incluyen también la agrupación.
+Cambiar únicamente el período del resumen conserva las columnas y viceversa.
+Cambiar los filtros comunes o la revisión local obliga a consultar ambos.
+Recuperar el foco con los mismos datos y filtros conserva los dos gráficos.
+La selección de categorías se aplica en la presentación. Los resultados
+atrasados no reemplazan la última consulta.

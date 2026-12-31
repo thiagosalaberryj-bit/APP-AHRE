@@ -38,13 +38,11 @@ cambiar el tema en ese momento.
 - Si falla SecureStore o una consulta local, se muestra un aviso y se puede
   volver a deslizar. Un error de lectura no se interpreta como falta de sesión.
 
-Sin sesión, deslizar abre Login. Con una sesión válida, la huella correcta permite mostrar la carga animada durante 1,5 segundos y abrir Dashboard. Cancelar o fallar la huella conserva Inicio.
-
-La pantalla de carga aparece después de validar la sesión y la huella cuando está configurada. El logo completo
-queda fijo mientras la barra inferior verde brillante avanza. La fila sobre la
-barra muestra el porcentaje y cambia entre «Acceso confirmado», «Preparando tu
-inicio…» y «Abriendo AHRE…». La pista y el porcentaje respetan los temas claro
-y oscuro. Al completar los 1,5 segundos de progreso, se abre el Dashboard.
+Sin sesión, deslizar abre Login. Tras una huella correcta, Inicio muestra
+«Preparando tu Panel…» mientras vuelve a comprobar la sesión. Si sigue activa
+la misma cuenta, inicia la lectura local y abre Dashboard. Si cambió la
+cuenta, vuelve a Login. Cancelar la huella o pasar a segundo plano durante
+la comprobación impide entrar. No hay porcentaje ni demora mínima.
 
 La autenticación usa `expo-local-authentication`, ya presente entre las
 dependencias del proyecto. No cambia ni crea la sesión: verifica a la persona
@@ -175,7 +173,7 @@ de distribución.
 2. Sin sesión, deslizar y confirmar que abre Login sin mostrar el diálogo de
    biometría.
 3. Con una sesión válida y huella configurada, deslizar, confirmar la huella y
-   observar la carga animada durante 1,5 segundos antes del Dashboard, sin un
+   comprobar que se abre el Dashboard sin una pausa fija ni un
    cambio de apariencia después de validar la sesión.
 4. Cancelar o fallar la huella y confirmar que no se abre el Dashboard y el
    deslizador queda disponible para reintentar.

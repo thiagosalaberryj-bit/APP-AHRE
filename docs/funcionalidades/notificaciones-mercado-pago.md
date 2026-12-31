@@ -31,6 +31,28 @@ recurrencias, revisar pendientes y cambiar preferencias. El cierre mensual
 invita a consultar estadísticas, sin mostrar cifras futuras o desactualizadas.
 Los avisos de servidor se conservan aunque no se entregue su push.
 
+### Actualización por eventos
+
+El controlador recupera los resultados al entrar a la cuenta, volver al
+primer plano o recuperar la sincronización tras un corte. Una notificación
+remota en primer plano actualiza el historial de la cuenta correspondiente.
+Si apunta a Mercado Pago, actualiza el estado y los resultados. Un recordatorio
+local activa la revisión de alarmas. Solo tocar un aviso solicita navegación.
+El destino queda en el almacenamiento seguro hasta que la cuenta coincida
+y la aplicación haya superado Inicio y el acceso normal.
+
+Sin permisos, con Expo Go o ante una entrega perdida, puede haber demora
+mientras la app siga en primer plano. Abrir Notificaciones consulta el historial
+y entrar a Mercado Pago recupera el vínculo y los resultados. No todos los
+cambios sociales generan push. Social conserva sus propios eventos y cursores.
+
+El cambio de preferencias y las lecturas se envían por la cola existente,
+sin pedir todas las operaciones de Mercado Pago. Las decisiones esperan la
+confirmación de las finanzas privadas. La cola conserva las filas sin
+confirmación y el controlador permite hasta tres reintentos progresivos de
+fallos temporales antes de esperar otro evento. El programador local de
+recordatorios sigue funcionando aunque falle la entrega al servidor.
+
 Los recordatorios diarios de deudas y salas cubren ese mismo horizonte de
 60 días. Identifican a la otra persona y su saldo pendiente, o a la sala y su
 cantidad de movimientos. Los avisos de recurrencias incluyen el nombre del
@@ -54,6 +76,12 @@ El servidor cierra acciones de Social por su referencia y los errores de MP
 al recuperarse; publicar el backend actualizado es necesario para estas reglas.
 
 ## Mercado Pago
+
+Pendientes, Ignorados y Registrados muestran hasta 50 resultados al elegir
+el filtro. Al bajar hasta **Ver más movimientos** se agregan automáticamente
+hasta 50 operaciones ya descargadas. También se puede tocar el botón.
+Desplazarse conserva la selección y no inicia consultas a Mercado Pago.
+La sincronización de operaciones sigue siendo independiente de esta lista.
 
 El botón **Conectar Mercado Pago** aparece en todos los depósitos mientras no
 haya una vinculación activa. Al vincular uno, se usa **Opciones → Mercado Pago**
@@ -156,11 +184,66 @@ la conexión. La lista ordena las operaciones por fecha y hora y las agrupa por
 día antes de aplicar el límite de filas visibles.
 
 Durante una consulta activa, la pantalla enfocada sigue el canal autenticado
-de Mercado Pago por WebSocket. Los eventos avisan que hay cambios y la app
-vuelve a cargar los datos por HTTP. Si se pierde un evento, una comprobación
-cada 15 segundos recupera el avance mientras se sigue el trabajo. El socket
-y sus temporizadores se cierran al terminar la consulta, cambiar de vínculo,
-salir de la pantalla o pasar a segundo plano.
+de Mercado Pago en el mismo WebSocket que Social. Los avisos solicitan una
+lectura actualizada por HTTP. Al llegar la hora automática con la pantalla
+visible se inicia el seguimiento del resultado esperado. Se conserva el
+respaldo de 15 segundos si no hay transporte o el servidor no admite
+confirmaciones. Con el contrato nuevo el latido recuerda los avisos pendientes.
+Al terminar, cambiar de vínculo, salir o pasar a segundo plano se libera el
+seguimiento. El trabajo remoto puede continuar. Los reintentos acotados del retorno
+OAuth son independientes.
+
+### Descarga de cambios
+
+El [sincronizador](../../src/integrations/integrationSync.ts) consulta el
+estado antes de descargar operaciones. Desde la etapa 9, `revisionMp`
+identifica la última modificación de los pagos guardados en el servidor.
+La primera vez se solicitan páginas de hasta 200. En la siguiente lectura,
+si coinciden la vinculación y la revisión ya guardadas, se omiten las
+páginas de pagos definitivos. Con novedades se recuperan únicamente los
+cambios. El límite visual de 50 tarjetas es independiente.
+
+El [cliente de operaciones](../../src/mercadoPago/operationChanges.ts)
+aplica altas y correcciones por ID y quita las filas retiradas del listado.
+Esto no borra movimientos financieros. Antes de guardar, vuelve a comprobar
+las decisiones pendientes. Mientras hay una vista provisional, conserva las
+filas definitivas que quedaron tapadas. Al terminar o cancelar la consulta
+restaura esas filas, retira las provisionales y aplica los nuevos resultados.
+
+`mp:cursor` y `mp:operaciones` se guardan juntos en `integraciones_locales`,
+por usuario. Una descarga parcial no adelanta el cursor. Si el servidor
+indica que cambió la revisión entre páginas se relee el estado una vez.
+Cambiar de vinculación, perder la copia local o recibir una revisión menor
+obliga a reconstruir. Sin `revisionMp` se usa la descarga anterior.
+Los reportes y búsquedas al proveedor siguen en el worker.
+
+### Almacenamiento local de operaciones
+
+Desde la etapa 10, `mp:operaciones` identifica el formato de la copia,
+las claves `mp:op:<id>` contienen los pagos y `mp:conteos` resume las filas
+y los pendientes. Al cambiar un pago se resta su estado anterior y se agrega
+el nuevo en la misma transacción que actualiza el cursor. Panel, depósitos
+y recordatorios pueden consultar los conteos. Desde la etapa 11 también
+se cuentan los ignorados. Los registrados se deducen del total visible.
+
+Al abrir la revisión, SQLite lee hasta 50 operaciones de cada filtro con
+resultados y busca los borradores por ID. Al pedir más, crece el límite de
+lectura del filtro activo por bloques de tamaño creciente. La pantalla
+sigue sumando hasta 50 tarjetas por paso. La selección en lote puede pedir
+más filas hasta reunir 500 elegibles o agotar el filtro. Si llega un pago
+nuevo y una fila marcada sale de la página, se vuelve a comprobar por ID.
+Las tarjetas lejanas se retiran después de medirlas y se reconstruyen al volver.
+
+Si falla la actualización, se muestra un mensaje en la revisión, con la
+última lectura local disponible y «Reintentar». La fecha indica cuándo
+se leyó la copia del teléfono. El reintento de red sincroniza con AHRE sin
+pedir una nueva búsqueda automática al proveedor.
+
+Si queda un arreglo de la versión anterior se puede leer sin conexión.
+El primer refresco reconstruye la copia en el nuevo formato. Una descarga
+fallida no reemplaza el arreglo anterior. Desvincular limpia las filas.
+El costo del reemplazo y de la lectura completa se detalla en la
+[medición de SQLite](../revision-rendimiento-infraestructura.md#etapa-10--sqlite-listas-y-gráficos).
 
 ### Probar desde el inicio
 

@@ -284,7 +284,10 @@ cerrarse manualmente sin perder esa elección al cargar otra página.
 
 Las filas reutilizan `TarjetaMovimiento` (`src/components/MovementCard.tsx`) y
 reciben el nombre real del depósito relacionado. SQLite ordena por
-`fecha_hora DESC, id DESC`. La pantalla carga 50 filas por página; «Cargar más
+`fecha_hora DESC, id DESC`. Las tarjetas de los meses abiertos se agrupan
+de diez en diez. Una vez medido cada bloque, los que quedan a más de una
+pantalla de distancia conservan su altura sin dibujar sus tarjetas.
+La pantalla carga 50 filas por página; «Cargar más
 movimientos» solicita la siguiente página usando la fecha, hora e ID de la
 última fila como cursor.
 

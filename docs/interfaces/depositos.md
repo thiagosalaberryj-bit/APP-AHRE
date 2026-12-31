@@ -198,6 +198,10 @@ La apertura muestra «Cargando movimientos…» justo debajo del título y deja
 dibujar ese estado antes de consultar o montar las tarjetas. El encabezado
 permanece como referencia de posición al cambiar la altura del mes y se detiene
 la carga automática del gesto anterior.
+Los bloques alejados del área visible conservan su altura medida y vuelven
+a dibujar las tarjetas al regresar. El encabezado de cada mes y su botón
+permanecen disponibles.
+
 «Cargar más movimientos» incorpora otras 50 filas de ese mes. Se muestra un
 indicador animado mientras carga. También se activa si el botón está visible
 y la persona sigue desplazándose hacia abajo, incluida la inercia de ese gesto.

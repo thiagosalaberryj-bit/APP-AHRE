@@ -50,6 +50,17 @@ internet; «Entrar con datos de prueba» prepara ejemplos locales de desarrollo.
 Para probar listas grandes, «Entrar con 10.000 movimientos» agrega un depósito
 ficticio en esa cuenta local, sin sincronizar ni modificar la cuenta habitual.
 Ver [cómo probar la fluidez](docs/configuracion/pruebas-optimizacion.md#muchos-movimientos).
+Después de validar la huella, AHRE vuelve a comprobar la cuenta y prepara
+el Panel mientras lo abre. Si una actualización falla en el Panel o en
+Mercado Pago, podés ver cuándo se leyeron los datos locales y tocar
+«Reintentar». Esa hora corresponde al teléfono y puede ser posterior a la
+última sincronización con el servidor.
+
+En el detalle de categoría de Estadísticas y en los resultados de Mercado Pago,
+seguí bajando para ver las siguientes 50 filas. También podés tocar el botón
+al final de la lista. Los totales de Estadísticas abarcan todo el mes filtrado.
+Cada gráfico conserva su período. Al recorrer listas largas se retiran las
+tarjetas lejanas y vuelven a aparecer al regresar, con la selección intacta.
 La URL del backend se configura con `EXPO_PUBLIC_API_URL`; ver
 [entorno y pruebas](docs/configuracion/entorno.md).
 
@@ -81,15 +92,45 @@ Los resultados actuales y los resultados históricos se distinguen en
 
 ## Documentación
 
+- [Revisión de rendimiento, experiencia de uso e infraestructura](docs/revision-rendimiento-infraestructura.md).
+- [Mediciones de las doce etapas](docs/revision-rendimiento-infraestructura.md#etapa-12--validación-final) y [cómo reproducirlas en local](docs/configuracion/pruebas-optimizacion.md#etapa-12--comparación-final).
+- [Correcciones de Depósitos, WebSocket y redes compartidas](docs/revision-rendimiento-infraestructura.md#correcciones-posteriores-a-la-etapa-12).
+- [Etapa 13 · Plan para 10.000 usuarios y pruebas de cuotas](docs/revision-rendimiento-infraestructura.md#etapa-13--escalabilidad-para-diez-mil-usuarios).
+- [Pruebas de uso mixto con 10.000 cuentas sintéticas](docs/revision-rendimiento-infraestructura.md#etapa-134--uso-mixto-de-diez-mil-cuentas).
+- [Reconexión de 1.200 clientes desde una misma red](docs/revision-rendimiento-infraestructura.md#etapa-135--reconexiones-masivas).
+- [Carga sostenida de la API, MySQL y el worker de Mercado Pago](docs/revision-rendimiento-infraestructura.md#etapa-136--carga-sostenida).
+- [Capacidad del VPS y pruebas con dos proxies, HTTPS y WSS](docs/revision-rendimiento-infraestructura.md#etapa-137--capacidad-del-vps-y-proxies).
+- [Etapa 15.3 · Imagen del servidor, retorno y controles previos al corte](docs/revision-rendimiento-infraestructura.md#etapa-153--preparación-del-servidor).
+- [Etapa 15.4 · Despliegue en producción y mediciones de Nginx](docs/revision-rendimiento-infraestructura.md#etapa-154--despliegue-en-producción).
+- [Etapa 15.5 · Validación de acceso, sincronización y recuperación por WSS](docs/revision-rendimiento-infraestructura.md#etapa-155--validación-funcional-en-producción).
+- [Etapa 16.1 · Apertura, huella y saldo en las revisiones 22 y 23](docs/revision-rendimiento-infraestructura.md#etapa-161--comparación-de-las-revisiones-22-y-23).
+- [Etapa 16.2 · RAM, CPU y batería en la revisión 22](docs/revision-rendimiento-infraestructura.md#etapa-162--ram-cpu-y-batería-en-la-revisión-22).
+- [Etapas 16.2 a 16.7 · Revisión 23 en Android y dos clientes de ensayo](docs/revision-rendimiento-infraestructura.md#etapas-162-a-167--resultados-de-la-revisión-23).
+- [Inventario de archivos y cambios en APP-AHRE y SERVER-AHRE](docs/inventario-rendimiento-e-infraestructura.md).
+- [Revisión 24 · Pestañas, solicitudes de sala e invitaciones](docs/revision-rendimiento-infraestructura.md#revisión-24--pestañas-solicitudes-de-sala-e-invitaciones).
+- [Etapa 16.3 · Fluidez y SQLite en la revisión 22](docs/revision-rendimiento-infraestructura.md#etapa-163--fluidez-y-sqlite-en-la-revisión-22).
 - [Guía e índice completo](docs/README.md): arquitectura, funciones, interfaz y base local.
 - [Dependencias](docs/configuracion/dependencias.md): usos verificados y alertas pendientes de Expo.
 - [Proceso de contribución](docs/proceso/flujo-issues-prs-changelog.md) e [historial](docs/CHANGELOG.md).
 
 ## Límites actuales
 
-La sincronización privada funciona con la app activa; Social compartido utiliza
-HTTP, eventos persistentes y WebSocket, con acceso web limitado a invitados.
-Expo Go permite probar la interfaz y las demos, pero no WorkManager ni OCR nativo.
+La sincronización privada se activa al iniciar o reanudar, guardar cambios,
+recuperar Internet o tocar «Sincronizar ahora». Las nubes comparten el total
+de pendientes de la cuenta. Social y el seguimiento de Mercado Pago comparten
+un WebSocket mientras se usan. Una deuda abierta no mantiene esa conexión
+en las pantallas personales. Con el servidor de la etapa 7, la app recupera
+los eventos omitidos y confirma la posición guardada en SQLite.
+Con la API y el worker de la etapa 9, Mercado Pago descarga el historial
+al vincular la cuenta y luego pide los cambios. Si el servidor carece de
+esa función, la app sigue descargando las páginas completas.
+Las invitaciones y los avisos esperan el acceso a la cuenta. Al volver a la
+app se recuperan las novedades aunque el teléfono no haya recibido el push.
+Si seguís en primer plano sin permiso de avisos, podés abrir Notificaciones
+para consultar el historial o Mercado Pago para revisar sus resultados.
+En Android, la app escucha los cambios de red y retoma los envíos al recuperar
+Internet. Expo Go usa las respuestas de las operaciones reales y la vuelta al
+primer plano. El observador de red, WorkManager y OCR requieren una compilación nativa.
 Mercado Pago requiere OAuth y n8n en el servidor y su cobertura depende
 de los datos que entrega el proveedor. Los recordatorios locales preparan 60 días y renuevan ese
 horizonte al usar la app. El idioma elegido no traduce

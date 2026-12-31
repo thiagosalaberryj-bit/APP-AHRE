@@ -5,6 +5,72 @@ documentación se registran en este archivo.
 
 ## [Sin publicar]
 
+### Cambiado
+
+- Se agregó el [inventario de las ramas de rendimiento e infraestructura](inventario-rendimiento-e-infraestructura.md) con los cambios de APP y SERVER, las mediciones y el estado de las pruebas y del despliegue.
+- Se preparó la [candidata local 0.9.6, revisión 24](revision-rendimiento-infraestructura.md#revisión-24--pestañas-solicitudes-de-sala-e-invitaciones). Inicio, Movimientos y Estadísticas reutilizan los datos al volver sin cambios. En Movimientos se conservan los meses y las páginas cargadas.
+
+- Se evitó la doble sincronización al enviar una solicitud de texto en una sala. El botón muestra «Listo» una vez confirmado el envío y actualizado el detalle. Se conserva el reintento con el mismo identificador.
+
+- Se centró el signo «+» de Nuevo sobre un fondo cuadrado en la barra inferior. Se conserva toda la zona de toque y arrastre.
+
+- Se documentó la [compatibilidad de la revisión 23 con bases locales anteriores](base-de-datos/implementacion.md#compatibilidad-de-la-revisión-23). La prueba detectó un problema al leer la cuenta en bases creadas con las revisiones 11 a 15.
+
+- Se documentaron las [pruebas de la revisión 23 en Android y con dos clientes de ensayo](revision-rendimiento-infraestructura.md#etapas-162-a-167--resultados-de-la-revisión-23). El ensayo de SQLite ahora distingue las instalaciones nuevas de las actualizadas desde la 22.
+
+- Se registraron por separado la [fluidez de la revisión 22 en Android y los tiempos de SQLite con historiales sintéticos en PC](revision-rendimiento-infraestructura.md#etapa-163--fluidez-y-sqlite-en-la-revisión-22).
+
+- Se documentaron las [mediciones de RAM, CPU y batería de la revisión 22](revision-rendimiento-infraestructura.md#etapa-162--ram-cpu-y-batería-en-la-revisión-22) con el Panel quieto, durante la navegación y en segundo plano. Falta medir la batería de la candidata sin alimentación externa.
+
+- Se probó la [actualización de la revisión 22 a la 23 y el acceso al saldo](revision-rendimiento-infraestructura.md#etapa-161--comparación-de-las-revisiones-22-y-23) en un teléfono Android. Se conservó el acceso a la cuenta y se compararon cinco rondas por escenario. La 23 sigue sin publicarse.
+
+- Se documentó la [validación funcional en producción](revision-rendimiento-infraestructura.md#etapa-155--validación-funcional-en-producción) con una cuenta temporal. Se verificaron acceso, sincronización sin duplicados, recuperación de tres eventos y confirmación por WSS. Tras la limpieza se comprobó la integridad de los datos.
+
+- Se documentó el [despliegue de la API y el worker en IONOS](revision-rendimiento-infraestructura.md#etapa-154--despliegue-en-producción), la conservación de los datos y la reutilización de conexiones entre los dos Nginx. La APK pública sigue en la revisión 22.
+
+- Se completó la [verificación técnica de 15.3](revision-rendimiento-infraestructura.md#etapa-153--preparación-del-servidor) con la imagen oficial, sincronización incremental, recuperación de tres eventos y retorno a la versión anterior en aislamiento. Se registraron las mediciones del VPS y el PR en borrador del servidor. Sin despliegue.
+
+- Se documentó la [recuperación desde el respaldo cifrado](revision-rendimiento-infraestructura.md#etapa-152--respaldo-y-restauración-comprobados) en una instancia vacía de MySQL y se comprobó la integridad de n8n, las imágenes propias y las APK. Se inició la preparación del servidor sin despliegue.
+
+- Se reordenó el [plan de entrega](revision-rendimiento-infraestructura.md#plan-de-cierre-de-las-etapas-14-a-17) para actualizar primero el servidor, probar la APK candidata en teléfonos y después publicarla. Hasta la primera versión estable se admite una pausa de servicio y se puede exigir actualizar la APK conservando los datos.
+
+- Se completó la [validación de B en Linux aislado](revision-rendimiento-infraestructura.md#etapa-145--validación-de-b-en-linux-aislado). Se compararon A, B y C2 con dos límites de CPU y se verificaron 1.000 WebSockets durante 30 minutos en B, la recuperación de eventos, el regreso a A y la continuidad al detener la web en Docker. Sin despliegue.
+- Se consolidaron las [mediciones de las tres arquitecturas](revision-rendimiento-infraestructura.md#etapa-1444--elección-de-b-y-plan-de-implementación) y se eligió B para validar en Linux. Se documentaron los cambios previstos, las comprobaciones y el regreso a A. Sin despliegue.
+- Se comprobó la [continuidad de A, B y C2](revision-rendimiento-infraestructura.md#etapa-1443--continuidad-y-acceso-en-a-b-y-c2) al actualizar la web y detener cada proxy en el laboratorio local. Se probaron permisos, cuotas, recuperación de eventos, invitaciones, la APK firmada y Mercado Pago con proveedor simulado.
+- Se agregó el [ensayo de carga simultánea de A, B y C2](revision-rendimiento-infraestructura.md#etapa-1442--carga-simultánea-de-a-b-y-c2) con sincronización de gastos, navegación, descargas concurrentes y reconexión de 1.000 clientes WebSocket en el laboratorio local.
+- Se compararon [tres recorridos de Nginx](revision-rendimiento-infraestructura.md#etapa-1441--comparación-de-a-b-y-c2) en un laboratorio local con la misma API, WebSockets, páginas y APK. Se documentaron las pruebas que faltan antes de elegir la arquitectura.
+- Se agregó el [ensayo de capacidad por proceso de Nginx](revision-rendimiento-infraestructura.md#etapa-144--margen-de-nginx-por-proceso) con HTTP y WebSockets simultáneos. Se midieron cortes, respuestas 502 y rechazos 503 de la API en un laboratorio de Windows.
+- Se agregó el [ensayo de recuperación de Mercado Pago](revision-rendimiento-infraestructura.md#etapa-143--recuperación-de-avisos-al-worker) con once escenarios locales. Se midió cuánto tarda la cola al perder un aviso, el costo de repetirlo y qué sucede cuando nadie lo envía.
+- Se agregó el [ensayo de memoria del worker de Mercado Pago](revision-rendimiento-infraestructura.md#etapa-142--memoria-del-worker-de-mercado-pago) con historiales grandes, validación de avisos y mediciones de memoria antes y después de la recolección de basura. Se usaron datos sintéticos.
+- Se agregó la [medición de gastos privados](revision-rendimiento-infraestructura.md#etapa-141--sincronización-de-gastos-privados) para separar la espera del generador, el recorrido HTTP y las consultas del servidor. Se documentaron las etapas 14 a 17.
+- Se agregó el [ensayo con HTTPS y WSS a través de dos Nginx](revision-rendimiento-infraestructura.md#etapa-137--capacidad-del-vps-y-proxies), con mediciones de recursos, conexiones y tiempos por ruta. La plantilla candidata de SERVER-AHRE se probó en el laboratorio sin desplegarla.
+- Se agregó el [ensayo de carga sostenida](revision-rendimiento-infraestructura.md#etapa-136--carga-sostenida) con actividad y reposo, recuperación de trabajos sin aviso y mediciones de la API, MySQL y el worker de Mercado Pago.
+- Social y Mercado Pago distribuyen los intentos de reconexión tras un corte para evitar que toda la red solicite acceso a la vez. Se agregó la [prueba local de reconexiones masivas](revision-rendimiento-infraestructura.md#etapa-135--reconexiones-masivas) con verificación de cursores y saldos.
+- La sincronización privada valida la sesión al pedir los cambios y evita una consulta previa por cuenta. Se agregó la [prueba de uso mixto con 10.000 cuentas](revision-rendimiento-infraestructura.md#etapa-134--uso-mixto-de-diez-mil-cuentas) con mediciones locales de sincronización, WebSocket y escrituras simultáneas.
+
+- Una espera de ingreso por correo permite probar otra cuenta del mismo teléfono. Al recibir una respuesta de saturación de cuotas, la app mantiene disponibles las otras funciones de la API. Se agregó la [etapa 13 de escalabilidad y sus pruebas locales](revision-rendimiento-infraestructura.md#etapa-13--escalabilidad-para-diez-mil-usuarios).
+
+- El detalle de un depósito en bases nuevas consulta resúmenes locales que se actualizan con cada movimiento. Se mantienen los totales completos y la lectura anterior para bases existentes.
+- Si se agotan las conexiones en tiempo real, la app respeta la espera indicada al pedir el ticket y conserva la recuperación por HTTP. Se documentaron las [mediciones y los costos](revision-rendimiento-infraestructura.md#correcciones-posteriores-a-la-etapa-12).
+
+- Se documentó la [validación local de las doce etapas](revision-rendimiento-infraestructura.md#etapa-12--validación-final). Se agregaron pruebas reproducibles de historiales grandes, entrega de eventos y conexiones WebSocket con datos sintéticos.
+- Inicio vuelve a comprobar la cuenta tras la huella y prepara el Panel al navegar, sin esperar una barra de progreso. Si una actualización falla, el Panel y Mercado Pago conservan los datos de la misma cuenta, muestran la hora de la última lectura local y ofrecen «Reintentar».
+- Mercado Pago abre hasta 50 operaciones por filtro desde SQLite y conserva los totales completos. Al desplazarse o seleccionar en lote, amplía la lectura del filtro activo.
+- Estadísticas reutiliza el gráfico cuyo período sigue vigente. Movimientos, el detalle de depósito, el de categoría y Mercado Pago dejan de dibujar las tarjetas lejanas después de medirlas. Los filtros, selecciones y totales se mantienen.
+- Los índices del esquema inicial incluyen el ID para desempatar por fecha. Mercado Pago guarda los pagos por separado y actualiza los conteos en la misma transacción.
+- Mercado Pago descarga solo las operaciones nuevas, modificadas o retiradas cuando el servidor admite revisiones. Conserva decisiones pendientes y la última descarga completa si se interrumpe la actualización.
+- Social y el progreso de Mercado Pago comparten una conexión WebSocket durante el uso interactivo. Una deuda guardada no mantiene la conexión en el Panel. Al salir del último uso o pasar a segundo plano se libera el socket.
+- Con el servidor que admite confirmaciones, Social recupera los eventos omitidos desde el último cursor guardado y actualiza solo la sala afectada en una edición. Las suscripciones confirmadas dejan de consultar por tiempo.
+- Social reconoce los códigos de ruta ausente y recurso inexistente del servidor. Conserva la compatibilidad con respuestas anteriores al decidir si reintenta una operación.
+- Los enlaces de invitación y los avisos se procesan al recibirlos o recuperar el acceso. Se retiraron las revisiones de tres segundos de Invitaciones e Integraciones.
+- Guardar preferencias y marcar avisos vistos envía los cambios pendientes sin descargar el historial de Mercado Pago. Al volver al primer plano se recuperan las novedades.
+- La sincronización privada deja de consultar cada minuto cuando la cuenta está al día. Se conservan los reintentos ante fallos y la recuperación al reanudar.
+- Los encabezados comparten el contador de pendientes privados y sociales de la cuenta sin cargar las fichas del historial.
+- El detalle de categoría y los resultados de Mercado Pago agregan hasta 50 movimientos automáticamente al bajar hasta el botón final. Se conserva la carga manual. Estadísticas calcula el total, la cantidad y el promedio de todo el mes.
+- Android informa los cambios de red y la app retoma la sincronización al recuperar Internet. Se eliminó la consulta periódica de salud. Expo Go detecta fallos durante operaciones reales.
+- La sincronización distingue un corte de Internet, una demora del servidor y un límite de solicitudes. Social conserva las operaciones pendientes cuando falta una ruta del servidor.
+- La [revisión de rendimiento e infraestructura](revision-rendimiento-infraestructura.md) reúne el plan de doce etapas, el recorrido del dominio y una [comparación reproducible](configuracion/pruebas-optimizacion.md#referencia-de-rendimiento) de conectividad, Social, Mercado Pago y Estadísticas.
+
 ## [v0.9.6](https://github.com/thiagosalaberryj-bit/APP-AHRE/releases/tag/v0.9.6) - 2026-12-11 - no estable
 
 ### Cambiado

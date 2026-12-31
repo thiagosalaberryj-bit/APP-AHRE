@@ -31,9 +31,10 @@ La barra inferior se implementa en `src/navigation/BottomTabBar.tsx`. Utiliza la
 paleta global, muestra íconos, identifica la pestaña activa y reserva el área
 segura inferior del dispositivo. El indicador se desplaza entre pestañas y
 respeta la preferencia de movimiento reducido. El botón central «Nuevo» abre
-Escanear, Ingreso y Egreso. Se puede tocar una acción o arrastrar desde el
-botón y soltar sobre la opción. Soltar fuera cancela el gesto y Atrás cierra
-el menú.
+Escanear, Ingreso y Egreso. El signo «+» se centra sobre un fondo de 32 × 32
+puntos con esquinas redondeadas. Toda la celda, incluida la etiqueta, recibe
+el toque y el arrastre. Se puede tocar una acción o arrastrar desde el botón
+y soltar sobre la opción. Soltar fuera cancela el gesto y Atrás cierra el menú.
 
 Las pantallas de inicio, login y registro no muestran el encabezado principal ni la
 barra inferior. El Dashboard, Movimientos, Nuevo, Estadísticas y Social
@@ -143,11 +144,9 @@ Mientras se prepara SQLite, `App.tsx` mantiene la pantalla nativa de carga.
 Cuando la base está lista, Inicio aparece con el deslizador habilitado y queda
 como ruta inicial hasta que la persona completa el gesto. Si no hay sesión,
 Inicio se reemplaza por Login. Si la sesión es válida, se solicita la huella y,
-tras autenticar, Inicio muestra una pantalla de carga con barra de progreso
-durante 1,5 segundos antes de reemplazarse por Dashboard. Inicio no queda en la
-pila después de cualquiera de esos destinos.
-
-Al arrancar se prepara SQLite y se espera el deslizador de Inicio. Sin sesión se abre Login; con sesión válida se solicita huella y se muestra la carga animada antes de Dashboard. El registro vuelve a Login antes de acceder a Dashboard.
+tras autenticar, Inicio vuelve a validar la cuenta, prepara la lectura local
+y se reemplaza por Dashboard sin espera fija. Inicio queda fuera de la pila.
+El registro vuelve a Login antes de acceder a Dashboard.
 
 Registro valida, registra y autoriza la cuenta en SERVER-AHRE y crea su copia
 local antes de volver a Login. El primer ingreso de una instalación requiere

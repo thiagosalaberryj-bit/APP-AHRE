@@ -8,6 +8,12 @@ El registro valida los datos, registra y autoriza la cuenta en el servidor y cre
 
 ## Registro y validación
 
+Al responder el servidor con una espera para iniciar sesión, la app la
+guarda en memoria por correo normalizado. Otra cuenta del teléfono puede
+intentar ingresar. Si la red agotó su propio límite de fallos, el servidor
+todavía puede responder 429 para ambos correos. El ingreso móvil y el
+web de Social comparten esos límites. Ver [pruebas de la etapa 13](../revision-rendimiento-infraestructura.md#etapa-13--escalabilidad-para-diez-mil-usuarios).
+
 El correo electrónico identifica el acceso y debe ser único, pero la identidad estable de la cuenta es su ID. El correo se recorta y normaliza a minúsculas antes de buscarlo o guardarlo; un índice único sobre `LOWER(correo_electronico)` protege también las escrituras concurrentes.
 
 Las reglas implementadas son nombre obligatorio, correo obligatorio y válido, contraseña de al menos 8 caracteres Unicode que no consista solo en espacios, confirmación obligatoria y coincidencia exacta. La contraseña se mantiene sin recortar para que Login verifique exactamente lo que ingresó la persona. La validación de pantalla y servicio ocurre antes de consultar SQLite; los formularios inválidos no generan operaciones de base de datos.
@@ -81,8 +87,8 @@ Al abrir AHRE, `App.tsx` prepara SQLite y deja Inicio como ruta inicial; todaví
 no consulta la sesión. Cuando la persona completa el deslizador, Inicio llama a
 `obtenerSesionActual()`. Si SecureStore conserva el identificador guardado con
 «Recordarme» y el usuario existe y está activo, se solicita la huella local.
-Después de autenticar, Inicio muestra una carga animada de 1,5 segundos y abre
-el Dashboard. Si no hay sesión, reemplaza Inicio por Login sin solicitar
+Después de autenticar, Inicio verifica de nuevo la cuenta y empieza a preparar
+el Dashboard mientras lo abre. Si no hay sesión, reemplaza Inicio por Login sin solicitar
 biometría. Si el dispositivo no tiene biometría configurada, ofrece Login con
 contraseña. Inicio no queda en la pila después del destino.
 

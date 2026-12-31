@@ -23,11 +23,10 @@ Abrir AHRE muestra Inicio. Al deslizar, una cuenta sin sesión pasa a Login; una
 - Deslizador inferior con el texto «Desliza para iniciar».
 - Mientras se inicializa SQLite, permanece la pantalla nativa de carga. Inicio
   aparece con el deslizador habilitado cuando la preparación termina.
-- Después de validar la huella, Inicio cambia a una pantalla de carga completa:
-  muestra el logo completo de AHRE, sin texto fijo en el centro, y una barra de
-  progreso verde brillante en la parte inferior. Encima, el estado cambia y se
-  muestra el porcentaje actual. La pista y los textos usan el tema activo; el
-  progreso dura 1,5 segundos antes de abrir el Dashboard.
+- Después de validar la huella, Inicio conserva el logo y muestra
+  «Preparando tu Panel…» mientras comprueba la cuenta. Abre el Dashboard
+  en cuanto empieza la lectura financiera. Con movimiento reducido se omite
+  la animación final del deslizador.
 
 ## Comprobación y destino
 

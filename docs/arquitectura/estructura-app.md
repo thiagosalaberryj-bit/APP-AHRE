@@ -80,6 +80,8 @@ APP-AHRE/
 │   │   └── depositService.ts
 │   ├── profile/
 │   │   └── profileService.ts
+│   ├── dashboard/
+│   │   └── dashboardData.ts
 │   ├── database/
 │   │   ├── index.ts
 │   │   ├── connectionQueue.ts
@@ -242,6 +244,12 @@ También determina si la ruta raíz muestra las pestañas y dibuja el fondo
 correspondiente detrás de los controles inferiores del sistema. Esa decisión
 solo modifica la presentación.
 
+### `src/dashboard/`
+
+`dashboardData.ts` coordina la lectura financiera del Panel. Inicio puede
+adelantarla después de validar la biometría y la cuenta. El primer acceso
+la consume una sola vez. Un cambio de sesión descarta esa preparación.
+
 ### `src/database/`
 
 El esquema inicial reúne las entidades financieras y sociales en
@@ -383,6 +391,13 @@ diario (`journal.ts`), consultas de pendientes (`pendingService.ts`), programaci
 se prepara en `001_initialSchema.ts`; no se duplica en las pantallas.
 `src/development/` contiene la preparación explícita de datos sintéticos.
 
+La sincronización privada empieza con `GET /sync?desde=N` para leer
+las revisiones y comprobar sesión y dispositivo en la misma petición.
+Si el servidor rechaza la lectura, los lotes quedan pendientes. Después
+de enviar se vuelve a leer desde la revisión confirmada. La reparación
+de perfil conserva `GET /auth/status` para conocer la generación y la
+revisión vigentes.
+
 El [índice general](../README.md) enlaza las guías de entorno,
 publicación y validación actual.
 
@@ -409,3 +424,14 @@ sin ese acceso y APK anteriores. ExactAlarmSettings.tsx refleja el permiso real;
 IntegrationController fuerza reprogramación al regresar y reminderService guarda
 la precisión en el JSON auxiliar de las programaciones, sin cambiar el esquema.
 El permiso SCHEDULE_EXACT_ALARM se declara en app.json y requiere recompilar APK.
+
+El mismo paquete Android registra `ModuloConectividad` como módulo Expo
+independiente de las tareas programadas. Usa `ACCESS_NETWORK_STATE` y observa
+la red predeterminada validada por Android mientras haya una suscripción.
+`src/sync/connectivity.ts` lo carga opcionalmente. `ControladorSincronizacion`
+pausa el programador privado al perder red y lo reactiva al recuperarla en
+primer plano. El cambio entre redes validadas solo reactiva envíos si quedan
+pendientes o falló la conexión. La red validada no acredita la disponibilidad
+de AHRE. Las respuestas de la API confirman la comunicación con el servidor.
+En Expo Go y builds anteriores sin el módulo se mantienen las operaciones
+normales y la reanudación por foco, sin sondeo de salud.

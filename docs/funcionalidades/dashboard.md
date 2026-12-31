@@ -3,9 +3,9 @@
 ## Fuente de datos
 
 El Dashboard usa `obtenerSesionActual()` para consultar al usuario asociado a la
-sesión local. Si no se encuentra un usuario activo, la pantalla conserva su
-estado visual, muestra un aviso y permite reintentar; el flujo general de
-sesiones inconsistentes pertenece a Inicio y Autenticación.
+sesión local. Si no se encuentra un usuario activo, la pantalla retira los
+datos anteriores y permite reintentar. Inicio y Autenticación resuelven las
+sesiones inconsistentes.
 
 Con el usuario disponible, `depositosRepositorio` consulta sus depósitos en
 SQLite. Cada depósito entrega el identificador, nombre, tipo, icono, color,
@@ -65,15 +65,21 @@ los ingresos y egresos.
 
 ## Actualización y estados
 
-Al tomar el foco, el Dashboard vuelve a consultar la sesión y los datos locales.
-Así puede reflejar depósitos o movimientos que otro módulo haya guardado antes
-de volver a la pantalla. Después de la primera carga, conserva los datos visibles
+Al tomar el foco, el Dashboard valida la sesión y comprueba si cambió la base local.
+Tras validar la huella, [Inicio](inicio.md) inicia la consulta financiera.
+[El servicio del Panel](../../src/dashboard/dashboardData.ts) entrega esa
+consulta una sola vez a la misma cuenta. Una vuelta sin cambios conserva el
+resultado. Una escritura, un cambio de día, un error o una revisión de SQLite
+desconocida exigen volver a leer los datos. Las lecturas interrumpidas de
+Mercado Pago se reintentan por separado. El Panel conserva los datos visibles
 mientras consulta la información actualizada. No se muestran esqueletos, tampoco
 en la carga inicial ni al reintentar. El balance indica «—» hasta disponer de datos;
 los estados vacíos solo aparecen después de completar la consulta.
 
-Si no se encuentra el usuario o falla una consulta, la pantalla no se cierra de
-forma inesperada: presenta un mensaje, emite un aviso toast y ofrece «Reintentar».
+Si falla la lectura financiera de la misma cuenta, se mantienen saldo,
+comparación, depósitos y movimientos con la fecha de lectura local y
+«Reintentar». El mensaje aparece una sola vez en la vista. Si la cuenta cambia
+o la sesión no se puede confirmar, se retira la información anterior.
 Los datos financieros vacíos se presentan con los estados vacíos existentes.
 El estado sin depósitos incluye el botón «Crear depósito», que conserva la ruta
 de navegación ya definida.
