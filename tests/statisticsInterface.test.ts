@@ -5,6 +5,67 @@ import test from 'node:test';
 import { crearCargadorComponentes } from './helpers/componentInterface.ts';
 
 interface Nodo { type: string; props: Record<string, unknown>; }
+
+test('Estadísticas conserva los gráficos al volver y renueva filtros o datos sin publicar una lectura cancelada', async () => {
+  let revision = 'uno', depositos = 0, indice = 0;
+  const llamadas: string[] = [];
+  const estados: unknown[] = [];
+  const focos: (() => void | (() => void))[] = [];
+  const componentes = ['ScreenHeaderFrame','HeaderScrollView','StatisticsPieChart','StatisticsBarChart',
+    'StatisticsBarSummary','StatisticsDateControls','SegmentedSelector','HorizontalFilterRow','MovementSearchFilters',
+    'MovementFiltersPanel','MovementFilterSections','DepositSelector','MainHeader'];
+  const {cargar} = crearCargadorComponentes(process.cwd(), {
+    ...Object.fromEntries(componentes.map(nombre => ['../components/' + nombre, {__esModule:true, default:nombre}])),
+    react: {
+      useState(inicial: unknown) {
+        const posicion = indice++;
+        if (!(posicion in estados)) estados[posicion] = typeof inicial === 'function' ? inicial() : inicial;
+        return [estados[posicion], (v: unknown) => {estados[posicion] = typeof v === 'function' ? v(estados[posicion]) : v;}];
+      },
+      useRef(inicial: unknown) {return estados[indice++] ||= {current: inicial};},
+      useMemo: (crear: () => unknown) => crear(), useCallback: (fn: unknown) => fn,
+      useContext: () => ({tema: cargar<typeof import('../src/styles/colors.ts')>('src/styles/colors.ts').TEMAS.claro}),
+      useEffect: () => {},
+    },
+    'react-native': {StyleSheet:{create:(v: unknown) => v}, useWindowDimensions: () => ({width:400})},
+    'react-native-safe-area-context': {},
+    '@react-navigation/native': {useFocusEffect: (fn: typeof focos[number]) => focos.push(fn)},
+    '../contexts/AppearanceContext': {},
+    '../hooks/useErrorNotice': {useAvisoError: () => {}},
+    '../navigation/useSafeGoBack': {useRegresoProtegido: () => {}},
+    '../authentication/sessionService': {},
+    '../database/tabRevision': {leerRevisionPestana: async () => revision},
+    '../movements/movementService': {cargarDepositosHistorialMovimientos: async () => {depositos++; return [];}},
+    '../statistics/statisticsService': {crearConsultaEstadisticas: () => async ({tipo}: {tipo: string}) => {
+      llamadas.push(tipo);
+      return {resumen:{categorias:[]},columnas:[]};
+    }},
+  });
+  const pantalla = cargar<{default:(p:object)=>unknown}>('src/screens/StatisticsScreen.tsx').default;
+  async function enfocar(cancelar = false) {
+    indice = 0;
+    focos.length = 0;
+    const arbol = pantalla({navigation:{}});
+    const salir = focos.map(fn => fn());
+    if (!cancelar) await new Promise(resolve => setImmediate(resolve));
+    salir.forEach(fn => fn?.());
+    await new Promise(resolve => setImmediate(resolve));
+    return arbol;
+  }
+  for (let i = 0; i < 5; i++) await enfocar();
+  const selector = nodos(await enfocar()).find(n => n.type === 'SegmentedSelector');
+  assert.deepEqual(llamadas, ['egreso']);
+  assert.equal(depositos, 1);
+  invocar(selector, 'alSeleccionar', 'ingreso');
+  await enfocar();
+  assert.deepEqual(llamadas, ['egreso','ingreso']);
+  assert.equal(depositos, 1);
+  revision = 'dos';
+  await enfocar(true);
+  await enfocar();
+  assert.deepEqual(llamadas, ['egreso','ingreso','ingreso']);
+  assert.equal(depositos, 2);
+});
 function nodos(arbol: unknown): Nodo[] {
   if (Array.isArray(arbol)) return arbol.flatMap(nodos);
   if (!arbol || typeof arbol !== 'object' || !('props' in arbol)) return [];

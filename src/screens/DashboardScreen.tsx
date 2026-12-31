@@ -5,7 +5,7 @@ import { useRegresoProtegido } from '../navigation/useSafeGoBack';
 import MarcoEncabezado from '../components/ScreenHeaderFrame';
 import { DesplazamientoEncabezado } from '../components/HeaderScrollView';
 import type { NombreIcono } from '../constants/movimientos';
-import { useCallback, useContext, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   Pressable,
@@ -16,21 +16,20 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { obtenerSesionActual } from '../authentication/sessionService';
+import { obtenerSesionActual, observarCambioSesion } from '../authentication/sessionService';
 import { ContextoApariencia } from '../contexts/AppearanceContext';
 import { ContextoAvisos } from '../contexts/ToastContext';
-import { consultarSaldoOculto, guardarSaldoOculto } from '../profile/balanceVisibilityService';
+import { guardarSaldoOculto } from '../profile/balanceVisibilityService';
 import EncabezadoPrincipal from '../components/MainHeader';
 import TarjetaMovimiento from '../components/MovementCard';
 import { RUTAS } from '../constants/routes';
 import { consultarResumenMp } from '../mercadoPago/mercadoPagoService';
 import { observarIntegraciones } from '../integrations/integrationStore';
-import { depositosRepositorio, movimientosRepositorio } from '../database/repositories';
+import { cargarPanel } from '../dashboard/dashboardData';
 import { COLOR_DEPOSITO_PREDETERMINADO, COLOR_ICONO_DEPOSITO } from '../styles/colors';
 import { crearEstilosGlobales } from '../styles/globalStyles';
 import { crearEstilosDashboard } from '../styles/DashboardScreenStyles';
 
-const CANTIDAD_MOVIMIENTOS_RECIENTES = 5;
 const TIPOS_DEPOSITO = Object.freeze({
   efectivo: { nombre: 'Efectivo', icono: 'cash-outline' },
   banco: { nombre: 'Cuenta bancaria', icono: 'business-outline' },
@@ -74,7 +73,31 @@ export default function PantallaPanel({ navigation: navegacion }: import('../nav
   const secuenciaCarga = useRef(0);
   const secuenciaResumenMp = useRef(0);
   const cargaFinancieraEnCurso = useRef(false);
-  const datosCargados = useRef(false);
+  const datosCargados = useRef<string | null>(null);
+  const revisionPanel = useRef<string | null>(null);
+  const resumenPendiente = useRef(true);
+  const [ultimaLectura, establecerUltimaLectura] = useState<Date | null>(null);
+  const limpiarPanel = useCallback(() => {
+    datosCargados.current = null;
+    revisionPanel.current = null;
+    resumenPendiente.current = true;
+    secuenciaResumenMp.current++;
+    establecerResumenMp(null);
+    establecerUsuario(null);
+    establecerSaldoVisible(false);
+    establecerDepositos([]);
+    establecerMovimientos([]);
+    establecerSaldoAnterior(null);
+    establecerBalance(0);
+    establecerUltimaLectura(null);
+  }, []);
+  useEffect(() => observarCambioSesion(() => {
+    secuenciaCarga.current++;
+    cargaFinancieraEnCurso.current = false;
+    limpiarPanel();
+    establecerCargando(false);
+    establecerErrorCarga('Cambió la sesión. Volvé a cargar el Panel.');
+  }), [limpiarPanel]);
   const guardadoVisibilidadEnCurso = useRef(false);
   const abrirPantalla = (ruta: string) => navegacion.getParent()?.navigate(ruta);
 
@@ -99,57 +122,52 @@ export default function PantallaPanel({ navigation: navegacion }: import('../nav
   };
 
   const cargarResumenMp = useCallback(async () => {
-    if (cargaFinancieraEnCurso.current) return;
+    resumenPendiente.current = true;
+    if (cargaFinancieraEnCurso.current || !datosCargados.current) return;
 
     const identificadorCarga = ++secuenciaResumenMp.current;
     try {
       const resumen = await consultarResumenMp();
-      if (identificadorCarga === secuenciaResumenMp.current) establecerResumenMp(resumen);
+      if (identificadorCarga === secuenciaResumenMp.current) {
+        resumenPendiente.current = false;
+        establecerResumenMp(resumen);
+      }
     } catch {
       // Si falla la actualización, se conserva el último resumen disponible.
     }
   }, []);
 
-  const cargarDatos = useCallback(async (forzarCarga = false) => {
+  const cargarDatos = useCallback(async () => {
+    if (cargaFinancieraEnCurso.current) return;
+    secuenciaResumenMp.current++;
     const identificadorCarga = secuenciaCarga.current + 1;
     secuenciaCarga.current = identificadorCarga;
     cargaFinancieraEnCurso.current = true;
-    const mostrarCarga = forzarCarga || !datosCargados.current;
+    const mostrarCarga = !datosCargados.current;
     if (mostrarCarga) establecerCargando(true);
     establecerErrorCarga(null);
-    let usuarioNoDisponible = false;
+    let cuentaConfirmada = false;
 
     try {
       const sesion = await obtenerSesionActual();
-      if (!sesion.usuario) {
-        usuarioNoDisponible = true;
-        throw new Error('usuario_no_disponible');
+      if (identificadorCarga !== secuenciaCarga.current) return;
+      if (!sesion.usuario) throw new Error('usuario_no_disponible');
+      if (datosCargados.current && datosCargados.current !== sesion.usuario.id) limpiarPanel();
+      cuentaConfirmada = true;
+      const panel = await cargarPanel(sesion.usuario.id, revisionPanel.current);
+      if (identificadorCarga !== secuenciaCarga.current) return;
+      if (!panel) {
+        if (resumenPendiente.current) {
+          cargaFinancieraEnCurso.current = false;
+          void cargarResumenMp();
+        }
+        return;
       }
-
-      let saldoOculto = true;
-      try {
-        saldoOculto = await consultarSaldoOculto(sesion.usuario.id);
-      } catch (_error) {
+      const { saldoOculto, depositosUsuario, filasMovimientos, cierreAnterior, leido } = panel;
+      if (saldoOculto === null) {
         mostrarAviso?.('No se pudo cargar la preferencia de privacidad del saldo.', { tipo: 'error' });
       }
-      if (identificadorCarga !== secuenciaCarga.current) return;
-      establecerSaldoVisible(!saldoOculto);
-
-      const depositosUsuario = await depositosRepositorio.consultar(
-        { usuario_id: sesion.usuario.id, activo: 1 },
-        { ordenarPor: 'fecha_creacion', direccion: 'ASC' },
-      );
-      const identificadoresDepositos = depositosUsuario.map(({ id }) => id);
-      const filasMovimientos = identificadoresDepositos.length > 0
-        ? await movimientosRepositorio.consultar(
-          { deposito_id: identificadoresDepositos, anulado: 0 },
-          {
-            ordenarPor: 'fecha_hora',
-            direccion: 'DESC',
-            limite: CANTIDAD_MOVIMIENTOS_RECIENTES,
-          },
-        )
-        : [];
+      establecerSaldoVisible(saldoOculto === false);
       const depositosPorId = new Map(depositosUsuario.map((deposito) => [deposito.id, deposito]));
       const movimientosPreparados = filasMovimientos.map((movimiento) =>
         prepararMovimiento(movimiento, depositosPorId),
@@ -158,13 +176,9 @@ export default function PantallaPanel({ navigation: navegacion }: import('../nav
         (total, deposito) => total + (Number(deposito.saldo_actual) || 0),
         0,
       );
-      const ahora = new Date();
-      const cierreAnterior = await movimientosRepositorio.consultarSaldoCierreAnterior(
-        sesion.usuario.id, new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString(),
-      );
-
-      if (identificadorCarga !== secuenciaCarga.current) return;
-      datosCargados.current = true;
+      datosCargados.current = sesion.usuario.id;
+      revisionPanel.current = panel.revision;
+      establecerUltimaLectura(leido);
       establecerUsuario(sesion.usuario);
       establecerDepositos(depositosUsuario);
       establecerMovimientos(movimientosPreparados);
@@ -172,11 +186,12 @@ export default function PantallaPanel({ navigation: navegacion }: import('../nav
       establecerSaldoAnterior(cierreAnterior);
     } catch (_error) {
       if (identificadorCarga !== secuenciaCarga.current) return;
-      const mensaje = usuarioNoDisponible
+      if (!cuentaConfirmada) limpiarPanel();
+      revisionPanel.current = null;
+      const mensaje = !cuentaConfirmada
         ? 'No se encontró un usuario activo para esta sesión. Intentá nuevamente.'
         : 'No se pudieron cargar los datos del inicio. Intentá nuevamente.';
       establecerErrorCarga(mensaje);
-      mostrarAviso?.(mensaje, { tipo: 'error' });
       return;
     } finally {
       if (identificadorCarga === secuenciaCarga.current) {
@@ -185,7 +200,7 @@ export default function PantallaPanel({ navigation: navegacion }: import('../nav
       }
     }
     void cargarResumenMp();
-  }, [cargarResumenMp, mostrarAviso]);
+  }, [cargarResumenMp, limpiarPanel, mostrarAviso]);
 
   useFocusEffect(useCallback(() => {
     let dejarDeObservar: (() => void) | undefined;
@@ -248,10 +263,10 @@ export default function PantallaPanel({ navigation: navegacion }: import('../nav
                     </View>
                     <View style={estilos.filaSaldo}>
                       <Text numberOfLines={1} ellipsizeMode="tail" style={[estilosGlobales.monto, estilos.montoBalance]}>
-                        {errorCarga || (cargando && !datosCargados.current) ? '—' : saldoVisible ? formatearMonto(balance) : '$ •••••••'}
+                        {!datosCargados.current ? '—' : saldoVisible ? formatearMonto(balance) : '$ •••••••'}
                       </Text>
                     </View>
-                    {!errorCarga && datosCargados.current ? <View style={estilos.comparacionBalance}>
+                    {datosCargados.current ? <View style={estilos.comparacionBalance}>
                       <Ionicons color={saldoVisible ? colorVariacion : tema.textoSecundario}
                         name={!saldoVisible || variacion === null || variacion === 0 ? 'remove-outline' : variacion > 0 ? 'trending-up-outline' : 'trending-down-outline'} size={16} />
                       <Text style={[estilos.textoComparacion, { color: saldoVisible ? colorVariacion : tema.textoSecundario }]}>
@@ -281,11 +296,13 @@ export default function PantallaPanel({ navigation: navegacion }: import('../nav
             </View>
 
             {errorCarga ? (
-              <View>
+              <View style={estilos.estadoError}>
+                <Text accessibilityLiveRegion="polite" style={estilos.textoError}>{errorCarga}</Text>
+                {ultimaLectura ? <Text style={estilos.textoError}>Última lectura local · {ultimaLectura.toLocaleString('es-AR')}</Text> : null}
 
                 <Pressable android_ripple={RETROALIMENTACION_PULSACION}
                   accessibilityRole="button"
-                  onPress={conRespuestaVisual(() => cargarDatos(!datosCargados.current))}
+                  onPress={conRespuestaVisual(() => cargarDatos())}
                   style={({ pressed }) => [
                     estilos.botonReintentar,
                     pressed && estilos.accionSeccionPresionada,

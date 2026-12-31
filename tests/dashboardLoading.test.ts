@@ -12,12 +12,18 @@ test('Inicio muestra los datos locales aunque Mercado Pago esté pendiente o fal
   const estados: unknown[] = [];
   const avisos: string[] = [];
   let indice = 0;
+  let falla = false;
+  let cuenta = 'usuario';
+  let lecturas = 0;
+  let revision = '1';
+  let cambiarSesion = () => {};
   let enfocar = () => () => {};
   let avisarIntegraciones = () => {};
 
   const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const { cargar } = crearCargadorComponentes(raiz, {
     react: {
+      useEffect: (efecto: () => void) => efecto(),
       useState(inicial: unknown) {
         const posicion = indice++;
         if (!(posicion in estados)) estados[posicion] = inicial;
@@ -39,10 +45,11 @@ test('Inicio muestra los datos locales aunque Mercado Pago esté pendiente o fal
     '../components/ScreenHeaderFrame': { __esModule: true, default: 'MarcoEncabezado' },
     '../components/MainHeader': { __esModule: true, default: 'EncabezadoPrincipal' },
     '../components/MovementCard': { __esModule: true, default: 'TarjetaMovimiento' },
-    '../authentication/sessionService': { obtenerSesionActual: async () => ({ usuario: { id: 'usuario' } }) },
+    '../authentication/sessionService': { obtenerSesionActual: async () => ({ usuario: { id: cuenta } }), observarCambioSesion: (fn:()=>void) => { cambiarSesion = fn; return () => {}; } },
     '../profile/balanceVisibilityService': { consultarSaldoOculto: async () => false },
+    '../database/tabRevision': { leerRevisionPestana: async () => revision },
     '../database/repositories': {
-      depositosRepositorio: { consultar: async () => [{ id: 'caja', nombre: 'Caja', tipo: 'efectivo', saldo_actual: 1200 }] },
+      depositosRepositorio: { consultar: async () => { lecturas++; if (falla) throw new Error('lectura'); return [{ id: 'caja', nombre: 'Caja', tipo: 'efectivo', saldo_actual: 1200 }]; } },
       movimientosRepositorio: {
         consultar: async () => [{ id: 'movimiento', deposito_id: 'caja', descripcion: 'Ingreso de prueba' }],
         consultarSaldoCierreAnterior: () => cierre.promise,
@@ -63,11 +70,21 @@ test('Inicio muestra los datos locales aunque Mercado Pago esté pendiente o fal
     },
   });
   const Pantalla = cargar<typeof import('../src/screens/DashboardScreen.tsx')>('src/screens/DashboardScreen.tsx').default;
+  let reintentar: (() => void) | undefined;
   const renderizar = () => {
     indice = 0;
-    return JSON.stringify(Pantalla({ navigation: {} } as never));
+    return JSON.stringify(Pantalla({ navigation: {} } as never), (_clave, nodo) => {
+      if (nodo?.type === 'Pressable' && nodo.props.children?.props?.children === 'Reintentar') {
+        reintentar = nodo.props.onPress;
+      }
+      return nodo;
+    });
   };
 
+  const {prepararPanel} = cargar<typeof import('../src/dashboard/dashboardData.ts')>('src/dashboard/dashboardData.ts');
+  prepararPanel(cuenta);
+  await setImmediate();
+  assert.equal(lecturas, 1);
   renderizar();
   const desenfocar = enfocar();
   avisarIntegraciones();
@@ -90,5 +107,35 @@ test('Inicio muestra los datos locales aunque Mercado Pago esté pendiente o fal
   consultasMp[1].resolve({ depositoId: 'caja', obtenidos: 1, pendientes: 1 });
   await setImmediate();
   assert.match(renderizar(), /Mercado Pago, 3 por revisar/);
+  assert.equal(lecturas,1);
   desenfocar();
+  for (let vuelta = 0; vuelta < 5; vuelta++) {
+    const salirSinCambios = enfocar();
+    await setImmediate();
+    salirSinCambios();
+  }
+  assert.equal(lecturas, 1);
+  revision = '2';
+  falla = true;
+  const salir = enfocar();
+  await setImmediate();
+  const conservado = renderizar();
+  assert.match(conservado, /Última lectura local/);
+  assert.match(conservado, /Reintentar/);
+  assert.match(conservado, /\$ 1\.200/);
+  assert.match(conservado, /Ingreso de prueba/);
+  assert.deepEqual(avisos, []);
+  falla = false;
+  assert.ok(reintentar);
+  reintentar();
+  reintentar();
+  await setImmediate();
+  assert.equal(lecturas,3, 'los dos toques deben iniciar una sola lectura adicional');
+  assert.doesNotMatch(renderizar(), /Reintentar/);
+  cuenta = 'otra';
+  cambiarSesion();
+  consultasMp.at(-1)!.resolve({depositoId:'caja',obtenidos:8,pendientes:8});
+  await setImmediate();
+  assert.doesNotMatch(renderizar(), /Ingreso de prueba|1\.200|por revisar/);
+  salir();
 });

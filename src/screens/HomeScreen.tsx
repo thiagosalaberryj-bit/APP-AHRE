@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as AutenticacionLocal from 'expo-local-authentication';
 import {
   Animated,
+  AppState,
   Easing,
   Image,
   PanResponder,
@@ -18,6 +19,8 @@ import { ContextoApariencia } from '../contexts/AppearanceContext';
 import { ContextoAvisos } from '../contexts/ToastContext';
 import BotonDatosPrueba from '../components/DevelopmentDataButton';
 import { ErrorAutenticacion } from '../authentication/errors';
+import { prepararPanel } from '../dashboard/dashboardData';
+import { useMovimientoReducido } from '../hooks/useReducedMotion';
 import { obtenerSesionActual } from '../authentication/sessionService';
 import { APARIENCIA_PREDETERMINADA } from '../constants/profile';
 import { RUTAS } from '../constants/routes';
@@ -30,12 +33,6 @@ import {
 } from '../styles/HomeScreenStyles';
 
 const UMBRAL_INICIO = 0.82;
-const DURACION_MINIMA_CARGA_MS = 1500;
-const ETAPAS_CARGA = [
-  'Acceso confirmado',
-  'Preparando tu inicio…',
-  'Abriendo AHRE…',
-];
 
 export default function PantallaInicio({ navigation: navegacion }: import('../navigation/types').PropiedadesPantalla) {
   useRegresoProtegido(navegacion);
@@ -62,21 +59,13 @@ export default function PantallaInicio({ navigation: navegacion }: import('../na
   );
 
   const progreso = useRef(new Animated.Value(0)).current;
-  const progresoCargaAnimado = useRef(new Animated.Value(0)).current;
+  const cuentaValidada = useRef<string | null>(null);
   const progresoActual = useRef(0);
   const inicioArrastre = useRef(0);
   const [iniciando, establecerInicio] = useState(false);
   const [preparandoPruebas, establecerPreparandoPruebas] = useState(false);
   const [cargando, establecerCarga] = useState(false);
-  const [progresoCarga, establecerProgresoCarga] = useState(0);
-  const [anchoBarraCarga, establecerAnchoBarraCarga] = useState(0);
-  const porcentajeCarga = Math.round(progresoCarga * 100);
-  const etapaCarga = progresoCarga < 1 / 3 ? 0 : progresoCarga < 2 / 3 ? 1 : 2;
-  const anchoRellenoCarga = progresoCargaAnimado.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, Math.max(0, anchoBarraCarga || anchoDeslizador)],
-    extrapolate: 'clamp',
-  });
+  const reducido = useMovimientoReducido();
 
   const reiniciarDeslizador = useCallback((mensaje: string | null = null, tipo: import('../contexts/ToastContext').TipoAviso = 'error') => {
     establecerCarga(false);
@@ -139,7 +128,7 @@ export default function PantallaInicio({ navigation: navegacion }: import('../na
         return;
       }
 
-      establecerProgresoCarga(0);
+      cuentaValidada.current = usuario.id;
       establecerCarga(true);
     } catch (error) {
       const mensaje =
@@ -151,40 +140,31 @@ export default function PantallaInicio({ navigation: navegacion }: import('../na
   }, [establecerApariencia, mostrarAviso, navegacion, reiniciarDeslizador]);
 
   useEffect(() => {
-    if (!cargando) {
-      establecerProgresoCarga(0);
-      progresoCargaAnimado.setValue(0);
-      return undefined;
-    }
-
-    const inicioCarga = Date.now();
-    let temporizadorFinal: ReturnType<typeof setTimeout>|null = null;
-    const animacion = Animated.timing(progresoCargaAnimado, {
-      toValue: 1,
-      duration: DURACION_MINIMA_CARGA_MS,
-      easing: Easing.linear,
-      useNativeDriver: false,
-    });
-    animacion.start();
-    const temporizador = setInterval(() => {
-      const siguienteProgreso = Math.min(
-        1,
-        (Date.now() - inicioCarga) / DURACION_MINIMA_CARGA_MS,
-      );
-      establecerProgresoCarga(siguienteProgreso);
-
-      if (siguienteProgreso >= 1) {
-        clearInterval(temporizador);
-        temporizadorFinal = setTimeout(() => navegacion.replace(RUTAS.PRINCIPAL), 150);
+    if (!cargando) return;
+    let vigente = true;
+    const cambio = AppState.addEventListener('change', estado => {
+      if (estado === 'background') {
+        vigente = false;
+        reiniciarDeslizador();
       }
-    }, 30);
-
-    return () => {
-      clearInterval(temporizador);
-      if (temporizadorFinal) clearTimeout(temporizadorFinal);
-      animacion.stop();
-    };
-  }, [cargando, navegacion, progresoCargaAnimado]);
+    });
+    void obtenerSesionActual().then(({ usuario }) => {
+      if (!vigente) return;
+      if (!navegacion.isFocused() || AppState.currentState === 'background') {
+        reiniciarDeslizador();
+        return;
+      }
+      if (!usuario || usuario.id !== cuentaValidada.current) {
+        navegacion.replace(RUTAS.INICIO_SESION);
+        return;
+      }
+      prepararPanel(usuario.id);
+      navegacion.replace(RUTAS.PRINCIPAL);
+    }).catch(() => {
+      if (vigente) reiniciarDeslizador('No se pudo comprobar la sesión local. Intentá nuevamente.');
+    });
+    return () => { vigente = false; cambio.remove(); };
+  }, [cargando, navegacion, reiniciarDeslizador]);
 
   const gestorDeGestos = useMemo(
     () =>
@@ -214,7 +194,7 @@ export default function PantallaInicio({ navigation: navegacion }: import('../na
             establecerInicio(true);
             Animated.timing(progreso, {
               toValue: 1,
-              duration: 450,
+              duration: reducido ? 0 : 450,
               easing: Easing.out(Easing.cubic),
               useNativeDriver: false,
             }).start(({ finished: finalizada }) => {
@@ -236,7 +216,7 @@ export default function PantallaInicio({ navigation: navegacion }: import('../na
           Animated.spring(progreso, { toValue: 0, useNativeDriver: false }).start();
         },
       }),
-    [iniciando, preparandoPruebas, procesarInicio, progreso, recorridoDeslizador],
+    [iniciando, preparandoPruebas, procesarInicio, progreso, recorridoDeslizador, reducido],
   );
 
   const desplazamientoControl = progreso.interpolate({
@@ -265,33 +245,9 @@ export default function PantallaInicio({ navigation: navegacion }: import('../na
               />
             </View>
             <View style={estilos.filaEstadoCarga}>
-              <Text style={estilos.textoEstadoCarga}>
-                {ETAPAS_CARGA[etapaCarga]}
+              <Text accessibilityLiveRegion="polite" style={estilos.textoEstadoCarga}>
+                Preparando tu Panel…
               </Text>
-              <Text style={estilos.textoPorcentajeCarga}>
-                {porcentajeCarga}%
-              </Text>
-            </View>
-            <View
-              onLayout={(evento) =>
-                establecerAnchoBarraCarga(evento.nativeEvent.layout.width)
-              }
-              accessibilityLabel="Progreso de carga"
-              accessibilityRole="progressbar"
-              accessibilityValue={{
-                min: 0,
-                max: 100,
-                now: porcentajeCarga,
-                text: `${porcentajeCarga}%`,
-              }}
-              style={estilos.fondoBarraProgreso}
-            >
-              <Animated.View
-                style={[
-                  estilos.rellenoBarraProgreso,
-                  { width: anchoRellenoCarga },
-                ]}
-              />
             </View>
           </View>
         ) : (

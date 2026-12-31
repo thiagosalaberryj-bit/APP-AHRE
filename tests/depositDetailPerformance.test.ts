@@ -23,6 +23,37 @@ const boton = (e: Interfaz, texto: string) => {
 function abrirMeses(e: Interfaz) {
   for (const n of e.nodos().filter(n => n.type === 'CollapsibleSectionHeader')) if (!n.props.expandido) e.invocar(n, 'alAlternar');
 }
+
+test('Movimientos conserva la página entre cinco vueltas y la recarga al cambiar SQLite', async t => {
+  let revision = 'datos-1', opciones = 0;
+  const filas = Array.from({length: 300}, (_, i) => movimiento(String(i), fecha(1)));
+  const e = interfazDetalleDeposito(filas, {
+    pantalla: 'movimientos',
+    leerMarca: async () => revision,
+    esperarOpciones: async () => { opciones++; },
+  });
+  t.after(e.desmontar);
+  e.renderizar();
+  await e.asentar();
+  const iniciales = tarjetas(e);
+  assert.equal(iniciales.length, 50);
+  const volver = async () => {
+    e.cambiarEnfoque(false);
+    await e.asentar();
+    e.cambiarEnfoque(true);
+    await e.asentar();
+  };
+  for (let vuelta = 0; vuelta < 5; vuelta++) await volver();
+  assert.deepEqual(tarjetas(e), iniciales);
+  assert.equal(opciones, 1);
+  assert.deepEqual(e.recuentos, {consultas: 1, filas: 50, meses: 1});
+  filas.push(movimiento('nuevo', fecha(2)));
+  revision = 'datos-2';
+  await volver();
+  assert.equal(tarjetas(e)[0], 'nuevo');
+  assert.equal(opciones, 2);
+  assert.deepEqual(e.recuentos, {consultas: 2, filas: 100, meses: 2});
+});
 for (const pantalla of ['deposito', 'movimientos'] as const) {
 const iniciar = (prueba: import('node:test').TestContext, filas = datos, opciones: Parameters<typeof interfazDetalleDeposito>[1] = {}) => {
   const e = interfazDetalleDeposito(filas, { ...opciones, pantalla }); prueba.after(e.desmontar); e.renderizar(); return e;

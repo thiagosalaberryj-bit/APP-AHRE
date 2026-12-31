@@ -19,30 +19,48 @@ test('cerrar sesión limpia el correo recordado y el recordatorio nunca guarda c
  assert.deepEqual(Object.keys(JSON.parse(e.almacenamiento.get('ahre.ingreso.recordatorio')!)).sort(),['correo','recordar']);
 });
 
-for(const huella of [false,true])test('Inicio usa la sesión recordada con huella configurada='+huella,async()=>{
+for(const caso of ['sin sensor','válida','cancelada','otra cuenta','segundo plano'])test('Inicio con huella · '+caso,async t=>{
+ t.mock.timers.enable({apis:['setInterval','setTimeout','Date'],now:1000});
+ const huella=caso!=='sin sensor', referencias:{current:unknown}[]=[], pasos:string[]=[];
+ let indice=0,ref=0,cuenta='cuenta',efecto=()=>{},cambio=(_estado:string)=>{};
  const estados:{valor:unknown}[]=[],destinos:string[]=[],gestos:{current:any}={current:null};let verificaciones=0;
  const valor=class{setValue(){} interpolate(){return 0;}stopAnimation(f?:(v:number)=>void){f?.(0);}};
- const react={useContext:()=>({tema:TEMAS.claro,establecerApariencia:()=>{},mostrarAviso:()=>{}}),useCallback:(f:unknown)=>f,useEffect:()=>{},useMemo:(f:()=>unknown)=>f(),useRef:(v:unknown)=>({current:v}),useState:(v:unknown)=>{const estado={valor:v};estados.push(estado);return [v,(nuevo:unknown)=>{estado.valor=nuevo;}];}};
+ const react={useContext:()=>({tema:TEMAS.claro,establecerApariencia:()=>{},mostrarAviso:()=>{}}),useCallback:(f:unknown)=>f,useEffect:(fn:()=>void)=>{efecto=fn;},useMemo:(f:()=>unknown)=>f(),useRef:(v:unknown)=>referencias[ref++]??={current:v},useState:(v:unknown)=>{const estado=estados[indice++]??={valor:v};return [estado.valor,(nuevo:unknown)=>{estado.valor=nuevo;}];}};
  const modulo={exports:{}};
  const importar=(nombre:string):unknown=>{
   if(nombre==='react')return react;
   if(nombre==='react/jsx-runtime')return {jsx:(type:unknown,props:unknown)=>({type,props}),jsxs:(type:unknown,props:unknown)=>({type,props})};
-  if(nombre==='react-native')return {Animated:{Value:valor,View:'View',Text:'Text',timing:()=>({start:(f?:(r:object)=>void)=>f?.({finished:true})}),spring:()=>({start:()=>{}})},Easing:{out:()=>0,cubic:0},PanResponder:{create:(m:unknown)=>{gestos.current=m;return {panHandlers:{}};}},useWindowDimensions:()=>({width:400,height:800})};
-  if(nombre==='expo-local-authentication')return {hasHardwareAsync:async()=>huella,isEnrolledAsync:async()=>huella,authenticateAsync:async()=>{verificaciones++;return {success:true};}};
-  if(nombre.endsWith('/sessionService'))return {obtenerSesionActual:async()=>({usuario:{id:'cuenta'}})};
+  if(nombre==='react-native')return {AppState:{currentState:'active',addEventListener:(_:string,fn:typeof cambio)=>{cambio=fn;return {remove(){}};}},Animated:{Value:valor,View:'View',Text:'Text',timing:()=>({start:(f?:(r:object)=>void)=>f?.({finished:true})}),spring:()=>({start:()=>{}})},Easing:{out:()=>0,cubic:0},PanResponder:{create:(m:unknown)=>{gestos.current=m;return {panHandlers:{}};}},useWindowDimensions:()=>({width:400,height:800})};
+  if(nombre==='expo-local-authentication')return {hasHardwareAsync:async()=>huella,isEnrolledAsync:async()=>huella,authenticateAsync:async()=>{verificaciones++;return caso==='cancelada'?{success:false,error:'user_cancel'}:{success:true};}};
+  if(nombre.endsWith('/sessionService'))return {obtenerSesionActual:async()=>({usuario:{id:cuenta}})};
+  if(nombre.endsWith('/dashboardData'))return {prepararPanel:(id:string)=>pasos.push('preparar '+id)};
   if(nombre.endsWith('/useSafeGoBack'))return {useRegresoProtegido:()=>{}};
+  if(nombre.endsWith('/useReducedMotion'))return {useMovimientoReducido:()=>false};
   if(nombre.endsWith('/HomeScreenStyles'))return {crearEstilosInicio:()=>({}),TAMANO_CONTROL_DESLIZADOR:52};
   if(nombre.endsWith('/globalStyles'))return {ESPACIADO:{pequeno:8},MARGEN_LATERAL_PANTALLA:16};
   if(nombre.endsWith('/colors'))return {COLORES_MARCA:{}};
-  if(nombre.endsWith('/routes'))return {RUTAS:{INICIO_SESION:'Login'}};
+  if(nombre.endsWith('/routes'))return {RUTAS:{INICIO_SESION:'Login',PRINCIPAL:'Panel'}};
   if(nombre.endsWith('/errors'))return {ErrorAutenticacion:class extends Error{},ErrorBaseDatos:class extends Error{}};
   return {};
  };
  const archivo=process.cwd()+'/src/screens/HomeScreen.tsx';
  new Function('require','module','exports','__DEV__',compilarFuente(readFileSync(archivo,'utf8'),archivo,true))(importar,modulo,modulo.exports,false);
- (modulo.exports as {default:(p:unknown)=>unknown}).default({navigation:{replace:(ruta:string)=>destinos.push(ruta)}});
+ const pantalla=(modulo.exports as {default:(p:unknown)=>unknown}).default;
+ const props={navigation:{isFocused:()=>true,replace:(ruta:string)=>{destinos.push(ruta);pasos.push(ruta);}}};
+ pantalla(props);
  gestos.current.onPanResponderMove(null,{dx:1000});gestos.current.onPanResponderRelease();
- await new Promise<void>(r=>setImmediate(r));assert.equal(estados[2].valor,huella);assert.deepEqual(destinos,huella?[]:['Login']);assert.equal(verificaciones,huella?1:0);
+ await new Promise<void>(r=>setImmediate(r));
+ assert.equal(estados[2].valor,huella&&caso!=='cancelada');
+ assert.deepEqual(destinos,huella?[]:['Login']);
+ assert.equal(verificaciones,huella?1:0);
+ if(caso==='otra cuenta')cuenta='otra';
+ indice=ref=0;
+ pantalla(props);
+ efecto();
+ if(caso==='segundo plano')cambio('background');
+ await new Promise<void>(r=>setImmediate(r));
+ assert.deepEqual(pasos,caso==='válida'?['preparar cuenta','Panel']:caso==='otra cuenta'||!huella?['Login']:[]);
+ assert.equal(Date.now(),1000);
 });
 
 for(const nombre of ['claro','oscuro'] as const)test('las decisiones comparten botón y animan solo la acción elegida en '+nombre,()=>{

@@ -1,4 +1,6 @@
 import {programarCargaVisible} from '../utils/visibleScreenWork';
+import { leerRevisionPestana } from '../database/tabRevision';
+import { observarCambioSesion } from '../authentication/sessionService';
 import {conRespuestaVisual} from '../utils/pressFeedback';
 import { RETROALIMENTACION_PULSACION } from '../styles/globalStyles';
 import { useAvisoError } from '../hooks/useErrorNotice';
@@ -60,7 +62,7 @@ import { RUTAS } from '../constants/routes';
 import { obtenerColorIconoCategoria, obtenerFamiliaCategoria } from '../styles/categoryColors';
 import { crearEstilosGlobales, MARGEN_LATERAL_PANTALLA } from '../styles/globalStyles';
 import { crearEstilosEstadisticas } from '../styles/StatisticsScreenStyles';
-import { cargarEstadisticas } from '../statistics/statisticsService';
+import { crearConsultaEstadisticas } from '../statistics/statisticsService';
 
 export default function PantallaEstadisticas({ navigation: navegacion }: import('../navigation/types').PropiedadesPestana) {
   useRegresoProtegido(navegacion);
@@ -93,22 +95,6 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
     ...(preajusteMontoId === 'personalizado' ? { minimo: minimo ?? undefined, maximo: maximo ?? undefined } : PREAJUSTES_MONTOS.find(opcion => opcion.id === preajusteMontoId)!.rango),
     ...(depositosIds === null ? {} : { depositos: depositosIds }),
   }), [preajusteMontoId, minimo, maximo, depositosIds]);
-  useFocusEffect(useCallback(() => {
-    let vigente = true;
-    const cancelar = programarCargaVisible(() => {
-      void cargarDepositosHistorialMovimientos().then(depositosDisponibles => {
-        if (!vigente) return;
-        establecerDepositos(depositosDisponibles);
-        establecerErrorDepositos(false);
-      }).catch(() => {
-        if (vigente) establecerErrorDepositos(true);
-      });
-    });
-    return () => {
-      vigente = false;
-      cancelar();
-    };
-  }, []));
   const [categoriasSeleccionadas, establecerCategoriasSeleccionadas] = useState(
     CATEGORIAS_EGRESO.map((categoria) => categoria.id),
   );
@@ -122,20 +108,33 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
   const [anioColumnas, establecerAnioColumnas] = useState(ANIO_ACTUAL);
   const [selectorActual, establecerSelectorActual] = useState<string | null>(null);
   const [selectorFechaActual, establecerSelectorFechaActual] = useState<string | null>(null);
-  useFocusEffect(useCallback(() => {let limpieza:(()=>void)|undefined;const cancelar=programarCargaVisible(()=>{const resultado=(()=>{
+  useFocusEffect(useCallback(() => {
     if (!selectorActual && !selectorFechaActual) return;
     const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => { establecerSelectorActual(null); establecerSelectorFechaActual(null); return true; });
     return () => suscripcion.remove();
-  })();if(typeof resultado==='function')limpieza=resultado;});return()=>{cancelar();limpieza?.();};}, [selectorActual, selectorFechaActual]));
+  }, [selectorActual, selectorFechaActual]));
   useEffect(() => { establecerSelectorActual(null); establecerSelectorFechaActual(null); }, [indiceGrafico, anchoPantalla]);
   const [filtroCategoriasAbierto, establecerFiltroCategoriasAbierto] = useState(false);
   const [categoriaSeleccionada, establecerCategoriaSeleccionada] = useState<string | null>(null);
   const [indiceColumnaSeleccionada, establecerIndiceColumnaSeleccionada] = useState(0);
-  const [estadisticas, establecerEstadisticas] = useState<{ resumen: { categorias: { categoria: string; total: number; cantidad: number; }[]; total: number; cantidad: number; }; columnas: { periodo: string; categoria: string; total: number; }[]; } | null>(null);
+  const consultaActiva = useRef(crearConsultaEstadisticas());
+  const revisionGraficos = useRef<string | null>(null);
+  const revisionDepositos = useRef<string | null>(null);
+  const generacionSesion = useRef(0);
+  const [estadisticas, establecerEstadisticas] = useState<Awaited<ReturnType<typeof consultaActiva.current>> | null>(null);
   const [estadoCarga, establecerEstadoCarga] = useState('cargando');
   useAvisoError(estadoCarga === 'error' ? '— Reintentá la consulta.' : null);
-  const ultimaConsultaCompletada = useRef<string|null>(null);
+  const ultimaConsultaCompletada = useRef<{resumen: string; columnas: string} | null>(null);
   const [intentoCarga, establecerIntentoCarga] = useState(0);
+  useEffect(() => observarCambioSesion(() => {
+    generacionSesion.current++;
+    revisionGraficos.current = revisionDepositos.current = null;
+    ultimaConsultaCompletada.current = null;
+    consultaActiva.current = crearConsultaEstadisticas();
+    establecerEstadisticas(null);
+    establecerDepositos([]);
+    establecerDepositosIds(null);
+  }), []);
 
   const catalogo = tipoMovimiento === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_EGRESO;
   const categorias = useMemo(() => obtenerCategorias(tipoMovimiento, tema), [tipoMovimiento, tema]);
@@ -160,33 +159,62 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
     [modoColumnas, semanaColumnas, anioColumnas],
   );
 
-  useFocusEffect(useCallback(() => {let limpieza:(()=>void)|undefined;const cancelar=programarCargaVisible(()=>{const resultado=(()=>{
-    let vigente = true;
-    if (errorMonto) { establecerEstadisticas(null); establecerEstadoCarga('listo'); return; }
-    const claveConsulta = JSON.stringify({tipoMovimiento,rangoResumen,rangoColumnas,modoColumnas,rangoMonto});
-    if (ultimaConsultaCompletada.current !== claveConsulta) {
-      establecerEstadoCarga('cargando');
-      establecerEstadisticas(null);
-    }
-    cargarEstadisticas({
-      tipo: tipoMovimiento,
-      rangoResumen,
-      rangoColumnas,
-      agrupacionColumnas: modoColumnas === 'semana' ? 'dia' : 'mes',
-      rangoMonto,
-    }).then((resultado) => {
-      if (!vigente) return;
-      ultimaConsultaCompletada.current = claveConsulta;
-      establecerEstadisticas(resultado);
-      establecerEstadoCarga('listo');
-    }).catch(() => {
-      if (vigente) establecerEstadoCarga('error');
+  const claveResumen = JSON.stringify([tipoMovimiento, rangoMonto, rangoResumen]);
+  const claveColumnas = JSON.stringify([tipoMovimiento, rangoMonto, rangoColumnas, modoColumnas]);
+  const estadoResumen = estadisticas && ultimaConsultaCompletada.current?.resumen === claveResumen ? 'listo' : estadoCarga;
+  const estadoColumnas = estadisticas && ultimaConsultaCompletada.current?.columnas === claveColumnas ? 'listo' : estadoCarga;
+  useFocusEffect(useCallback(() => {
+    let activa = true;
+    const sesion = generacionSesion.current;
+    const vigente = () => activa && sesion === generacionSesion.current;
+    const cancelar = programarCargaVisible(async () => {
+      try {
+        const revision = await leerRevisionPestana();
+        if (!vigente()) return;
+        if (!revision || revision !== revisionDepositos.current) {
+          void cargarDepositosHistorialMovimientos().then(disponibles => {
+            if (!vigente()) return;
+            revisionDepositos.current = revision;
+            establecerDepositos(disponibles);
+            establecerErrorDepositos(false);
+          }).catch(() => {
+            if (vigente()) establecerErrorDepositos(true);
+          });
+        }
+        if (errorMonto) {
+          ultimaConsultaCompletada.current = null;
+          establecerEstadisticas(null);
+          establecerEstadoCarga('listo');
+          return;
+        }
+        if (!revision || revision !== revisionGraficos.current) {
+          consultaActiva.current = crearConsultaEstadisticas();
+          ultimaConsultaCompletada.current = null;
+          revisionGraficos.current = revision;
+        } else if (ultimaConsultaCompletada.current?.resumen === claveResumen
+          && ultimaConsultaCompletada.current.columnas === claveColumnas) {
+          establecerEstadoCarga('listo');
+          return;
+        }
+        establecerEstadoCarga('cargando');
+        const resultado = await consultaActiva.current({
+          tipo: tipoMovimiento, rangoResumen, rangoColumnas, rangoMonto,
+          agrupacionColumnas: modoColumnas === 'semana' ? 'dia' : 'mes',
+        });
+        if (!vigente()) return;
+        ultimaConsultaCompletada.current = {resumen: claveResumen, columnas: claveColumnas};
+        establecerEstadisticas(resultado);
+        establecerEstadoCarga('listo');
+      } catch {
+        if (!vigente()) return;
+        revisionGraficos.current = null;
+        ultimaConsultaCompletada.current = null;
+        establecerEstadisticas(null);
+        establecerEstadoCarga('error');
+      }
     });
-
-    return () => {
-      vigente = false;
-    };
-  })();if(typeof resultado==='function')limpieza=resultado;});return()=>{cancelar();limpieza?.();};}, [tipoMovimiento, rangoResumen, rangoColumnas, modoColumnas, rangoMonto, errorMonto, intentoCarga]));
+    return () => { activa = false; cancelar(); };
+  }, [tipoMovimiento, rangoResumen, rangoColumnas, modoColumnas, rangoMonto, errorMonto, intentoCarga, claveResumen, claveColumnas]));
 
   const { totalResumen, hayMovimientosResumen, hayDatosResumen } = calcularResumenVisible(
     estadisticas?.resumen.categorias || [], categoriasSeleccionadas,
@@ -197,7 +225,7 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
       estadisticas?.resumen.categorias || [],
       totalResumen,
     ),
-    [categoriasVisibles, estadisticas, totalResumen],
+    [categoriasVisibles, estadisticas?.resumen, totalResumen],
   );
   const datosColumnas = useMemo(
     () => crearDatosColumnas(
@@ -207,7 +235,7 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
       semanaColumnas,
       anioColumnas,
     ),
-    [categoriasVisibles, modoColumnas, estadisticas, semanaColumnas, anioColumnas],
+    [categoriasVisibles, modoColumnas, estadisticas?.columnas, semanaColumnas, anioColumnas],
   );
   const periodoResumenSeleccionado = PERIODOS_RESUMEN.find((periodo) => periodo.id === periodoResumen);
   const categoriaActiva = datosResumen.find((categoria) => categoria.id === categoriaSeleccionada);
@@ -488,7 +516,7 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
                   <Text style={estilos.subtituloGrafico}>{tituloResumen}</Text>
                 </View>
                 <View style={estilos.contenedorGraficoCircular}>
-                  {estadoCarga === 'cargando' ? null : estadoCarga === 'error' ? (
+                  {estadoResumen === 'cargando' ? null : estadoResumen === 'error' ? (
                     <Pressable android_ripple={RETROALIMENTACION_PULSACION}
                       accessibilityRole="button"
                       onPress={conRespuestaVisual(() => establecerIntentoCarga((intento) => intento + 1))}
@@ -519,7 +547,7 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
                   <Text style={estilos.tituloGrafico}>{seccionesGrafico[1].titulo}</Text>
                   <Text style={estilos.subtituloGrafico}>{tituloColumnas}</Text>
                 </View>
-                {estadoCarga === 'cargando' ? null : estadoCarga === 'error' ? (
+                {estadoColumnas === 'cargando' ? null : estadoColumnas === 'error' ? (
                   <Pressable android_ripple={RETROALIMENTACION_PULSACION}
                     accessibilityRole="button"
                     onPress={conRespuestaVisual(() => establecerIntentoCarga((intento) => intento + 1))}
@@ -563,7 +591,7 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
             {indiceGrafico === 0 ? (
               <>
                 <View style={estilos.detalleSeleccion}>
-                  {estadoCarga === 'cargando' ? null : estadoCarga === 'error' ? (
+                  {estadoResumen === 'cargando' ? null : estadoResumen === 'error' ? (
                     <Text style={estilos.textoDetalleSeleccion}>—</Text>
                   ) : !hayMovimientosResumen ? (
                     <Text style={estilos.textoDetalleSeleccion}>No hay movimientos con estos filtros.</Text>
@@ -618,7 +646,7 @@ export default function PantallaEstadisticas({ navigation: navegacion }: import(
               </>
             ) : (
               <View style={estilos.detalleColumna}>
-                {estadoCarga === 'cargando' ? null : estadoCarga === 'error' ? (
+                {estadoColumnas === 'cargando' ? null : estadoColumnas === 'error' ? (
                   <Text style={estilos.textoDetalleSeleccion}>—</Text>
                 ) : !hayDatosColumnas ? (
                   <Text style={estilos.textoDetalleSeleccion}>No hay movimientos en el período seleccionado.</Text>

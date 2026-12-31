@@ -1,4 +1,6 @@
 import {programarCargaVisible} from '../utils/visibleScreenWork';
+import { leerRevisionPestana } from '../database/tabRevision';
+import { observarCambioSesion } from '../authentication/sessionService';
 import {conRespuestaVisual} from '../utils/pressFeedback';
 import { RETROALIMENTACION_PULSACION } from '../styles/globalStyles';
 import PuntosCarga from '../components/LoadingDots';
@@ -121,7 +123,9 @@ export default function PantallaMovimientos({ navigation: navegacion }: import('
   const [usuarioId, establecerUsuarioId] = useState<string | null>(null);
   const [cantidadTotal, establecerCantidadTotal] = useState<number | null>(null);
   const [errorConsulta, establecerErrorConsulta] = useState<string | null>(null);
-  const [enfocada, establecerEnfocada] = useState(false);
+  const revisionLocal = useRef<string | null>(null);
+  const generacionSesion = useRef(0);
+  const historialActual = useRef<ReturnType<typeof useMovimientosPorMes> | null>(null);
   const [revisionHistorial, establecerRevisionHistorial] = useState(0);
   const [intentoCargaOpciones, establecerIntentoCargaOpciones] = useState(0);
   const [filtrosVisibles, establecerFiltrosVisibles] = useState(false);
@@ -159,15 +163,32 @@ export default function PantallaMovimientos({ navigation: navegacion }: import('
     establecerCategoriaFiltroIds((ids) => ids.filter((id) => idsPermitidos.has(id)));
   };
 
-  useFocusEffect(useCallback(() => {let limpieza:(()=>void)|undefined;const cancelar=programarCargaVisible(()=>{const resultado=(()=>{
-    let vigente = true;
-    establecerEnfocada(true);
+  useEffect(() => observarCambioSesion(() => {
+    generacionSesion.current++;
+    revisionLocal.current = null;
+    establecerUsuarioId(null);
+    establecerDepositosHistorial([]);
+    depositosHistorialRef.current = [];
+    depositoFiltroIdsRef.current = [];
+    establecerDepositoFiltroIds([]);
+    establecerCategoriasHistorial([]);
+    establecerCantidadTotal(null);
     establecerCargando(true);
-    establecerErrorConsulta(null);
+  }), []);
 
-    cargarOpcionesHistorialMovimientos()
-      .then((datos) => {
-        if (!vigente) return;
+  useFocusEffect(useCallback(() => {
+    let vigente = true;
+    const sesion = generacionSesion.current;
+    const cancelar = programarCargaVisible(async () => {
+      try {
+        const revision = await leerRevisionPestana();
+        if (!vigente || sesion !== generacionSesion.current) return;
+        if (revision && revision === revisionLocal.current) return;
+        revisionLocal.current = null;
+        establecerErrorConsulta(null);
+        const datos = await cargarOpcionesHistorialMovimientos();
+        if (!vigente || sesion !== generacionSesion.current) return;
+        revisionLocal.current = revision;
         const categoriasPorTipo = datos.categorias.map((elemento) => {
           const catalogo = elemento.tipo === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_EGRESO;
           const categoria = catalogo.find((opcion) => opcion.id === elemento.categoria);
@@ -199,19 +220,27 @@ export default function PantallaMovimientos({ navigation: navegacion }: import('
         depositosHistorialRef.current = depositos;
         establecerRevisionHistorial((revision) => revision + 1);
         establecerCargando(false);
-      })
-      .catch((error: unknown) => {
-        if (!vigente) return;
+      } catch (error) {
+        if (!vigente || sesion !== generacionSesion.current) return;
+        revisionLocal.current = null;
+        establecerUsuarioId(null);
         establecerErrorConsulta((error instanceof Error ? error.message : '') || 'No se pudo cargar el historial. Intentá nuevamente.');
         establecerCargando(false);
         mostrarAviso('No se pudo consultar el historial de movimientos.', { tipo: 'error' });
-      });
-
+      }
+    });
     return () => {
       vigente = false;
-      establecerEnfocada(false);
+      cancelar();
+      const historial = historialActual.current;
+      historial?.detenerDesplazamiento();
+      if (!revisionLocal.current || !historial?.consultaResuelta || historial.error
+        || Object.values(historial.paginas).some(pagina => pagina.cargando || pagina.error)) {
+        revisionLocal.current = null;
+        establecerRevisionHistorial(0);
+      }
     };
-  })();if(typeof resultado==='function')limpieza=resultado;});return()=>{cancelar();limpieza?.();};}, [mostrarAviso, intentoCargaOpciones]));
+  }, [mostrarAviso, intentoCargaOpciones]));
 
   const alternarSeccionFiltro = (seccion: string) => {
     establecerSeccionesFiltrosAbiertas((abiertas) => (abiertas.includes(seccion)
@@ -295,8 +324,9 @@ export default function PantallaMovimientos({ navigation: navegacion }: import('
 
   const consultarMeses = useCallback((criterios: import('../types/forms').FiltrosHistorial) => cargarMesesHistorialMovimientos(usuarioId || '', criterios), [usuarioId]);
   const consultarPagina = useCallback((criterios: import('../types/forms').FiltrosHistorial, cursor: {fecha_hora:string;id:string}|null) => cargarPaginaHistorialMovimientos(usuarioId || '', criterios, cursor), [usuarioId]);
-  const datosMeses = useMovimientosPorMes({ habilitado: enfocada && !!usuarioId && !!revisionHistorial && !cargando,
+  const datosMeses = useMovimientosPorMes({ habilitado: !!usuarioId && !!revisionHistorial && !cargando,
     revision: revisionHistorial, filtros: filtrosConsulta, invalido: !!errorMontoFiltro, consultarMeses, consultarPagina });
+  historialActual.current = datosMeses;
   useAvisoError(datosMeses.error || Object.values(datosMeses.paginas).find(pagina => pagina.error)?.error);
 
   const filtrosAplicados = useMemo(() => {
@@ -455,7 +485,7 @@ export default function PantallaMovimientos({ navigation: navegacion }: import('
   const sinMovimientos = !cargando && cantidadTotal === 0;
   const sinResultados = !cargando && (cantidadTotal || 0) > 0 && datosMeses.meses.length === 0;
   const esperandoHistorial = cargando || (!errorConsulta && !errorMontoFiltro
-    && (!enfocada || !usuarioId || !revisionHistorial || !datosMeses.consultaResuelta || datosMeses.cargando));
+    && (!usuarioId || !revisionHistorial || !datosMeses.consultaResuelta || datosMeses.cargando));
 
   return (
     <SafeAreaView edges={['top']} style={estilosGlobales.areaSegura}>
