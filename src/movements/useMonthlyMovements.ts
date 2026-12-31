@@ -1,3 +1,4 @@
+import { useVentanaHistorial } from './useHistoryWindow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ScrollView, View, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import type { FiltrosHistorial, MesHistorial, MovimientoVisible } from '../types/forms';
@@ -29,6 +30,7 @@ export function useMovimientosPorMes({ habilitado, revision, filtros, invalido, 
   const secuencia = useRef(0), paginasActuales = useRef(paginas), abiertosActuales = useRef(abiertos);
   const mesesActuales = useRef(meses), habilitadoActual = useRef(habilitado && !invalido);
   habilitadoActual.current = habilitado && !invalido;
+  const ventana = useVentanaHistorial();
   const referenciaScroll = useRef<ScrollView | null>(null);
   const botones = useRef(new Map<string, View>());
   const encabezados = useRef(new Map<string, View>());
@@ -148,13 +150,15 @@ export function useMovimientosPorMes({ habilitado, revision, filtros, invalido, 
     }) : [],
   );
   useEffect(() => () => { cargaVisible.current?.terminar(); }, []);
-  return { meses, abiertos, paginas, cargando, consultaResuelta: contextoResuelto === contextoConsulta, error, alternarMes, cargarMes, detenerDesplazamiento,
+  return { ventana, meses, abiertos, paginas, cargando, consultaResuelta: contextoResuelto === contextoConsulta, error, alternarMes, cargarMes, detenerDesplazamiento,
     reintentar: () => establecerIntento(valor => valor + 1), referenciaScroll,
     referenciaBoton: (mes: string, nodo: View | null) => { if (nodo) botones.current.set(mes, nodo); else botones.current.delete(mes); },
     referenciaEncabezado: (mes: string, nodo: View | null) => { if (nodo) encabezados.current.set(mes, nodo); else encabezados.current.delete(mes); },
     eventosScroll: {
+      innerViewRef: ventana.contenido,
       onScroll: (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
         const y = Math.max(0, evento.nativeEvent.contentOffset.y);
+        ventana.alDesplazar(evento.nativeEvent);
         posicionScroll.current = y;
         cargaVisible.current?.desplazar(y);
       },
@@ -163,6 +167,7 @@ export function useMovimientosPorMes({ habilitado, revision, filtros, invalido, 
       onMomentumScrollBegin: () => cargaVisible.current?.iniciarInercia(),
       onMomentumScrollEnd: () => cargaVisible.current?.terminar(), scrollEventThrottle: 16,
       onContentSizeChange: () => {
+        ventana.alCambiarTamano();
         const pendiente = ancla.current;
         if (!pendiente) return;
         referenciaScroll.current?.scrollTo({ y: pendiente.y, animated: false });

@@ -218,8 +218,8 @@ function construirConsultaHistorial(usuarioId: string, filtros: import('../../ty
     ) {
       throw new ErrorBaseDatos('integridad');
     }
-    clausulas.push('(m.fecha_hora < ? OR (m.fecha_hora = ? AND m.id < ?))');
-    parametros.push(cursor.fecha_hora, cursor.fecha_hora, cursor.id);
+    clausulas.push('(m.fecha_hora, m.id) < (?, ?)');
+    parametros.push(cursor.fecha_hora, cursor.id);
   }
 
   parametros.push(limite);
@@ -261,17 +261,30 @@ async function consultarMesesHistorial(usuarioId: string, filtros: import('../..
 
 async function consultarResumenDeposito(depositoId: string, inicioMes: string) {
   return ejecutarConManejoDeErrores('consulta', () => ejecutarLecturaConConexion(async baseDatos => {
+    const ajustes = await baseDatos.getFirstAsync<{ impacto: number; disponible: number }>(`
+      SELECT COALESCE(SUM(saldo_informado - saldo_anterior), 0) AS impacto,
+        EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='resumen_impactos_local') AS disponible
+      FROM historial_saldos_deposito WHERE deposito_id = ? AND julianday(fecha_hora) >= julianday(?)`, [depositoId, inicioMes]);
+    const impactoAjustes = Number(ajustes?.impacto || 0);
+    // Los bloques UTC de 15 minutos admiten cambios de zona y de horario de verano.
+    if (ajustes?.disponible && Date.parse(inicioMes) % 900000 === 0) {
+      const categorias = await baseDatos.getAllAsync<{categoria:string; cantidad:number}>(
+        'SELECT categoria,cantidad FROM resumen_categorias_local WHERE deposito_id=?', [depositoId]);
+      const mes = await baseDatos.getFirstAsync<{impacto:number}>(`
+        SELECT COALESCE(SUM(centavos),0)/100.0 AS impacto FROM resumen_impactos_local
+        WHERE deposito_id=? AND bloque>=CAST(round(julianday(?)*86400000) AS INTEGER)/900000`, [depositoId,inicioMes]);
+      return {cantidad:categorias.reduce((total,fila)=>total+fila.cantidad,0),
+        categorias:categorias.map(fila=>fila.categoria), impactoMovimientos:mes?.impacto ?? 0, impactoAjustes};
+    }
+    // Copias de desarrollo anteriores o un corte que divide un bloque.
     const resumen = await baseDatos.getFirstAsync<{ cantidad: number; impacto: number }>(`
       SELECT COUNT(*) AS cantidad, COALESCE(SUM(CASE WHEN julianday(fecha_hora) >= julianday(?)
         THEN CASE WHEN tipo IN ('ingreso', 'transferencia_entrada') THEN monto ELSE -monto END ELSE 0 END), 0) AS impacto
       FROM movimientos WHERE deposito_id = ?`, [inicioMes, depositoId]);
-    const ajustes = await baseDatos.getFirstAsync<{ impacto: number }>(`
-      SELECT COALESCE(SUM(saldo_informado - saldo_anterior), 0) AS impacto
-      FROM historial_saldos_deposito WHERE deposito_id = ? AND julianday(fecha_hora) >= julianday(?)`, [depositoId, inicioMes]);
     const categorias = await baseDatos.getAllAsync<{ categoria: string }>(
       'SELECT DISTINCT categoria FROM movimientos WHERE deposito_id = ?', [depositoId]);
     return { cantidad: Number(resumen?.cantidad || 0), impactoMovimientos: Number(resumen?.impacto || 0),
-      impactoAjustes: Number(ajustes?.impacto || 0), categorias: categorias.map(fila => fila.categoria) };
+      impactoAjustes, categorias: categorias.map(fila => fila.categoria) };
   }));
 }
 
@@ -448,10 +461,11 @@ async function consultarDetalleMesCategoria(
   hasta: string,
   conexion: Conexion | null = null,
   rangoMonto: FiltrosDatosEstadistica = {},
+  cursor?: { fecha_hora: string; id: string },
 ) {
   return ejecutarConManejoDeErrores('consulta', () => ejecutarLecturaConConexion(async (baseDatos) => {
     const filtros = construirFiltrosEstadistica(usuarioId, tipo, desde, hasta, categoria, rangoMonto);
-    const resumen = await baseDatos.getFirstAsync<{total:number;cantidad:number}>(
+    const resumen = cursor ? null : await baseDatos.getFirstAsync<{total:number;cantidad:number}>(
       `SELECT ROUND(COALESCE(SUM(m.monto), 0), 2) AS total,
               COUNT(m.id) AS cantidad
        FROM movimientos m
@@ -459,6 +473,13 @@ async function consultarDetalleMesCategoria(
        WHERE ${filtros.clausula};`,
       filtros.parametros,
     );
+    if (cursor) {
+      if (!validarMarcaTemporal(cursor.fecha_hora) || typeof cursor.id !== 'string' || !cursor.id) {
+        throw new ErrorBaseDatos('integridad');
+      }
+      filtros.clausula += ' AND (m.fecha_hora, m.id) < (?, ?)';
+      filtros.parametros.push(cursor.fecha_hora, cursor.id);
+    }
     const movimientos = await baseDatos.getAllAsync<import('../types').MovimientoHistorial>(
       `SELECT m.*, d.nombre AS deposito_nombre, d.tipo AS deposito_tipo,
               d.icono AS deposito_icono, d.color AS deposito_color,
@@ -468,11 +489,11 @@ async function consultarDetalleMesCategoria(
        INNER JOIN depositos d ON d.id = m.deposito_id
        LEFT JOIN recurrencias r ON r.id = m.recurrencia_id
        WHERE ${filtros.clausula}
-       ORDER BY m.fecha_hora DESC, m.id DESC;`,
-      filtros.parametros,
+       ORDER BY m.fecha_hora DESC, m.id DESC LIMIT ?;`,
+      [...filtros.parametros, LIMITE_HISTORIAL],
     );
 
-    return { resumen, movimientos };
+    return { resumen, movimientos, paginaCompleta: movimientos.length === LIMITE_HISTORIAL };
   }, conexion));
 }
 

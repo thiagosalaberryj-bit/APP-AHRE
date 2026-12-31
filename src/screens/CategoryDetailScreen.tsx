@@ -4,7 +4,7 @@ import { useAvisoError } from '../hooks/useErrorNotice';
 import { useRegresoProtegido } from '../navigation/useSafeGoBack';
 import MarcoEncabezado from '../components/ScreenHeaderFrame';
 import { DesplazamientoEncabezado } from '../components/HeaderScrollView';
-import { useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,7 +21,11 @@ import {
 import { obtenerColorIconoCategoria, obtenerColorCategoria, obtenerFamiliaCategoria } from '../styles/categoryColors';
 import { crearEstilosGlobales } from '../styles/globalStyles';
 import { crearEstilosDetalleCategoria } from '../styles/CategoryDetailScreenStyles';
-import { cargarDetalleCategoriaEstadistica } from '../statistics/statisticsService';
+import { crearEstilosMesesMovimientos } from '../styles/MovementMonthListStyles';
+import { usePaginaVisible } from '../movements/useVisiblePage';
+import { cargarDetalleCategoriaEstadistica, cargarPaginaCategoriaEstadistica } from '../statistics/statisticsService';
+
+const TarjetaMovimientoMemorizada = memo(TarjetaMovimiento);
 
 const MESES = Object.freeze([
   { id: 0, corto: 'Ene', nombre: 'Enero' },
@@ -49,16 +53,17 @@ export default function PantallaDetalleCategoria({ navigation: navegacion, route
   const { tema } = useContext(ContextoApariencia);
   const estilosGlobales = crearEstilosGlobales(tema);
   const estilos = crearEstilosDetalleCategoria(tema);
-  const categoriaRecibida = ruta.params?.categoria || {};
+  const estilosLista = crearEstilosMesesMovimientos(tema);
+  const categoriaRecibida = ruta.params?.categoria;
   const tipoMovimiento = ruta.params?.tipoMovimiento === 'ingreso' ? 'ingreso' : 'egreso';
   const catalogo = tipoMovimiento === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_EGRESO;
-  const indiceCategoria = catalogo.findIndex((item) => item.id === categoriaRecibida.id);
+  const indiceCategoria = catalogo.findIndex((item) => item.id === categoriaRecibida?.id);
   const categoriaCatalogo = catalogo[indiceCategoria] || catalogo[0];
-  const categoria = {
+  const categoria = useMemo(() => ({
     ...categoriaCatalogo,
     ...categoriaRecibida,
     color: obtenerColorCategoria(categoriaCatalogo.id, tema, tipoMovimiento),
-  };
+  }), [categoriaCatalogo, categoriaRecibida, tema, tipoMovimiento]);
   const anioRecibido = Number(ruta.params?.anio);
   const anioActual = new Date().getFullYear();
   const anioInicial = Number.isInteger(anioRecibido) && anioRecibido >= 1000
@@ -107,7 +112,13 @@ export default function PantallaDetalleCategoria({ navigation: navegacion, route
   const [mesSeleccionado, establecerMesSeleccionado] = useState(
     () => mesInicial,
   );
-  const [datosDetalle, establecerDatosDetalle] = useState<{ anio: number; anioMinimoDisponible: number; evolucion: { mes: number; total: number; }[]; resumenMes: { total: number; cantidad: number; }; movimientos: import("../database/types").MovimientoHistorial[]; } | null>(null);
+  const [datosDetalle, establecerDatosDetalle] = useState<Awaited<ReturnType<typeof cargarDetalleCategoriaEstadistica>> | null>(null);
+  const [estadoPagina, establecerEstadoPagina] = useState<'lista' | 'cargando' | 'error'>('lista');
+  const paginaEnCurso = useRef<symbol | null>(null);
+  const consulta = useMemo(() => ({
+    categoria: categoria.id, tipo: tipoMovimiento, anio, mes: mesSeleccionado,
+    rangoMonto: ruta.params?.rangoMontoEstadistica,
+  }), [categoria.id, tipoMovimiento, anio, mesSeleccionado, ruta.params?.rangoMontoEstadistica]);
   const [estadoCarga, establecerEstadoCarga] = useState('cargando');
   useAvisoError(estadoCarga === 'error' ? 'No se pudieron cargar los datos de la categoría. Reintentá la consulta.' : null);
   const [intentoCarga, establecerIntentoCarga] = useState(0);
@@ -115,13 +126,8 @@ export default function PantallaDetalleCategoria({ navigation: navegacion, route
   useFocusEffect(useCallback(() => {
     let vigente = true;
     establecerEstadoCarga('cargando');
-    cargarDetalleCategoriaEstadistica({
-      categoria: categoria.id,
-      tipo: tipoMovimiento,
-      anio,
-      mes: mesSeleccionado,
-      rangoMonto: ruta.params?.rangoMontoEstadistica,
-    }).then((resultado) => {
+    establecerEstadoPagina('lista');
+    cargarDetalleCategoriaEstadistica(consulta).then((resultado) => {
       if (!vigente) return;
       establecerAnioMinimoDisponible(resultado.anioMinimoDisponible);
       if (resultado.anio !== anio) establecerAnio(resultado.anio);
@@ -133,8 +139,9 @@ export default function PantallaDetalleCategoria({ navigation: navegacion, route
 
     return () => {
       vigente = false;
+      paginaEnCurso.current = null;
     };
-  }, [categoria.id, tipoMovimiento, anio, mesSeleccionado, intentoCarga, ruta.params?.rangoMontoEstadistica]));
+  }, [consulta, intentoCarga]));
 
   const movimientos = datosDetalle?.movimientos || [];
   const montoCategoria = datosDetalle?.resumenMes.total || 0;
@@ -143,19 +150,43 @@ export default function PantallaDetalleCategoria({ navigation: navegacion, route
   const maximoEvolucion = Math.max(0, ...evolucion.map(item => item.total));
   const promedioMovimiento = cantidadMovimientos ? montoCategoria / cantidadMovimientos : 0;
 
-  const abrirDetalleMovimiento = (movimiento: import('../types/forms').MovimientoVisible) => {
+  const hayMas = datosDetalle?.paginaCompleta && movimientos.length < cantidadMovimientos;
+  const cargarMas = async () => {
+    const ultimo = movimientos[movimientos.length - 1];
+    if (!ultimo || !hayMas || paginaEnCurso.current || estadoCarga !== 'listo') return;
+    const solicitud = Symbol();
+    paginaEnCurso.current = solicitud;
+    establecerEstadoPagina('cargando');
+    try {
+      const pagina = await cargarPaginaCategoriaEstadistica(consulta, { fecha_hora: ultimo.fecha_hora, id: ultimo.id });
+      if (paginaEnCurso.current !== solicitud) return;
+      establecerDatosDetalle(actual => actual === datosDetalle && actual ? {
+        ...actual, movimientos: [...actual.movimientos, ...pagina.movimientos], paginaCompleta: pagina.paginaCompleta,
+      } : actual);
+      establecerEstadoPagina('lista');
+    } catch {
+      if (paginaEnCurso.current === solicitud) establecerEstadoPagina('error');
+    } finally {
+      if (paginaEnCurso.current === solicitud) paginaEnCurso.current = null;
+    }
+  };
+
+  const pagina = usePaginaVisible(consulta,
+    hayMas && estadoCarga === 'listo' && estadoPagina === 'lista' ? String(movimientos.length) : null, cargarMas);
+  const abrirDetalleMovimiento = useCallback((movimiento: import('../types/forms').MovimientoVisible) => {
     navegacion.push(RUTAS.DETALLE_MOVIMIENTO, {
       categoria,
       movimiento,
     });
-  };
+  }, [navegacion, categoria]);
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={estilosGlobales.areaSegura}>
       <MarcoEncabezado style={estilosGlobales.pantalla} tema={tema} encabezado={<EncabezadoSeccion alVolver={() => volverProtegido()} descripcion="Consultá la evolución y los movimientos de esta categoría." tema={tema} titulo="Detalle de categoría" />}>
 
         <View ref={raizContenido} collapsable={false} style={estilos.cuerpo}>
-          <DesplazamientoEncabezado contentContainerStyle={estilos.contenidoCategoria} showsVerticalScrollIndicator={false} onScrollBeginDrag={() => establecerSelectorPeriodo(null)}>
+          <DesplazamientoEncabezado {...pagina.eventos} contentContainerStyle={estilos.contenidoCategoria} showsVerticalScrollIndicator={false}
+            onScrollBeginDrag={evento => { establecerSelectorPeriodo(null); pagina.eventos.onScrollBeginDrag(evento); }}>
             <View style={estilos.resumenCategoria}>
               <View style={estilos.encabezadoCategoria}>
                 <View style={[estilos.iconoCategoria, { backgroundColor: categoria.color }]}>
@@ -231,13 +262,21 @@ export default function PantallaDetalleCategoria({ navigation: navegacion, route
                   <Text accessibilityRole="header" style={estilos.tituloSeccion}>Movimientos</Text>
                   <Text style={estilos.textoSecundario}>{MESES[mesSeleccionado].nombre} · {anio}</Text>
                 </View>
-                {movimientos.length ? movimientos.map(movimiento => <TarjetaMovimiento key={movimiento.id} tema={tema} movimiento={movimiento} alPresionar={abrirDetalleMovimiento} />) : (
+                {movimientos.length ? pagina.ventana.renderizar('categoria', movimientos, movimiento => <TarjetaMovimientoMemorizada key={movimiento.id} tema={tema} movimiento={movimiento} alPresionar={abrirDetalleMovimiento} />) : (
                   <View style={estilos.vacio}>
                     <Ionicons color={tema.textoSecundario} name="receipt-outline" size={28} />
                     <Text style={estilos.tituloVacio}>Sin movimientos este mes</Text>
                     <Text style={estilos.textoEstado}>Probá con otro mes o año para consultar esta categoría.</Text>
                   </View>
                 )}
+                {hayMas ? (
+                  <Pressable ref={pagina.boton} collapsable={false} android_ripple={RETROALIMENTACION_PULSACION} accessibilityRole="button"
+                    disabled={estadoPagina === 'cargando'} accessibilityState={{ busy: estadoPagina === 'cargando', disabled: estadoPagina === 'cargando' }}
+                    onPress={conRespuestaVisual(() => { void cargarMas(); })} style={estilosLista.boton}>
+                    <Text style={estilosLista.textoBoton}>{estadoPagina === 'cargando' ? 'Cargando movimientos…'
+                      : estadoPagina === 'error' ? 'Reintentar cargar movimientos' : 'Cargar más movimientos'}</Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
           </DesplazamientoEncabezado>

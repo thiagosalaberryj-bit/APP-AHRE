@@ -2,6 +2,8 @@ import { StyleSheet } from 'react-native';
 import { ESPACIADO, TIPOGRAFIA } from './globalStyles';
 import type { Tema } from './colors';
 
+export const estilosVentana = StyleSheet.create({bloque: {gap: ESPACIADO.pequeno}});
+
 export function crearEstilosMesesMovimientos(tema: Tema) {
   return StyleSheet.create({
     lista: { gap: ESPACIADO.medio }, grupo: { gap: ESPACIADO.pequeno }, movimientos: { gap: ESPACIADO.pequeno },

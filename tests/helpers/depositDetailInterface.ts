@@ -5,8 +5,11 @@ import type { Movimiento } from '../../src/database/types.ts';
 
 export function interfazDetalleDeposito(movimientosIniciales: Movimiento[], opciones: {
   pantalla?: 'deposito' | 'movimientos';
+  mercadoPago?: { operaciones: import('../../src/mercadoPago/types.ts').OperacionMp[]; sincronizar: () => Promise<void>; observar?: (avisar: (motivo:string)=>void)=>void };
+  categoria?: Pick<typeof import('../../src/statistics/statisticsService.ts'), 'cargarDetalleCategoriaEstadistica' | 'cargarPaginaCategoriaEstadistica'>;
   esperarDibujo?: () => Promise<void>;
   esperarOpciones?: () => Promise<void>;
+  leerMarca?: () => Promise<string | null>;
   esperarMeses?: () => Promise<void>;
   consultarPagina?: typeof import('../../src/deposits/depositService.ts').consultarPaginaMovimientosDeposito;
 } = {}) {
@@ -77,9 +80,15 @@ export function interfazDetalleDeposito(movimientosIniciales: Movimiento[], opci
   };
   const adaptadores: Record<string, unknown> = {
     react,
+    '../database/tabRevision': { leerRevisionPestana: opciones.leerMarca ?? (async () => null) },
+    '../authentication/sessionService': { observarCambioSesion: () => () => {} },
+    '../statistics/statisticsService': opciones.categoria,
     '../components/ScreenHeaderFrame': { __esModule: true, default: 'View' },
     '../components/HeaderScrollView': { DesplazamientoEncabezado: 'ScrollView' },
     'react-native': {
+      Animated: { Value: class {} }, RefreshControl: 'RefreshControl',
+      AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+      Linking: { addEventListener: () => ({ remove() {} }) },
       ...Object.fromEntries(['View', 'Text', 'Pressable', 'ScrollView', 'Modal', 'KeyboardAvoidingView', 'ActivityIndicator'].map(n => [n, n])),
       BackHandler: { addEventListener: () => ({ remove() {} }) }, Platform: { OS: 'android' }, StyleSheet: { create: (valor: unknown) => valor },
       useWindowDimensions: () => ({ width: 360, height: 780 }),
@@ -88,12 +97,13 @@ export function interfazDetalleDeposito(movimientosIniciales: Movimiento[], opci
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../contexts/AppearanceContext': { ContextoApariencia: apariencia },
     '../contexts/ToastContext': { ContextoAvisos: avisos, AvisosEnModal: ({children}: {children:unknown}) => children },
-    '../social/financialOperation': { operacionFinancieraEnCurso: () => false },
+    '../social/financialOperation': { operacionFinancieraEnCurso: () => false, actualizarTrasOperacion: (accion: () => void) => accion() },
     '../recurrences/recurrenceService': { consultarRecurrenciasDeposito: async () => [] },
     '../profile/balanceVisibilityService': { consultarSaldoOculto: async () => false },
     '../integrations/integrationStore': { observarIntegraciones: () => () => {} },
     '../mercadoPago/mercadoPagoService': {
       consultarResumenMp: async () => null,
+      cargarEstadoMp: async () => ({ vinculacion: null }),
       cargarMercadoPago: async () => ({ estado: { vinculacion: null }, operaciones: [] }),
     },
     '../utils/renderFrame': { esperarDibujo: opciones.esperarDibujo || (() => new Promise<void>(resolver => setImmediate(() => setImmediate(resolver)))) },
@@ -112,6 +122,36 @@ export function interfazDetalleDeposito(movimientosIniciales: Movimiento[], opci
     './CollapsibleSectionHeader': { __esModule: true, default: 'CollapsibleSectionHeader' },
     '../components/MovementFilterSections': Object.fromEntries(['FiltroTipoMovimientos', 'FiltroFechaMovimientos', 'FiltroCategoriasMovimientos', 'FiltroMontoMovimientos'].map(n => [n, n])),
   };
+  if (opciones.mercadoPago) {
+    const { operaciones, sincronizar } = opciones.mercadoPago;
+    Object.assign(adaptadores, {
+      '../integrations/integrationStore': { observarIntegraciones: (fn:(motivo:string)=>void) => {
+        opciones.mercadoPago?.observar?.(fn);
+        return () => {};
+      }},
+      '../authentication/sessionService': { observarCambioSesion: () => () => {} },
+      '../hooks/useConfirmedAction': { useAccionConfirmada: () => ({ ocupado: false }) },
+      '../hooks/useReducedMotion': { useMovimientoReducido: () => true },
+      '../integrations/integrationSync': { sincronizarIntegraciones: sincronizar },
+      '../sync/remote': {}, '../mercadoPago/mercadoPagoRealtime': {},
+      '../mercadoPago/mercadoPagoService': {
+        ESTADO_MP_INICIAL: { vinculacion: null },
+        cargarVistaMp: async (limites: Record<string,number>, seleccionadas:string[]) => {
+          const conteos = {pendiente:0, registrado:0, ignorado:0};
+          const filas = operaciones.slice().sort((a,b)=>a.id.localeCompare(b.id)).filter(op => {
+            const grupo = op.revisionPendiente ? 'pendiente' : op.decision;
+            return ++conteos[grupo] <= limites[grupo];
+          });
+          const desplazadas = operaciones.filter(op=>seleccionadas.includes(op.id) && !filas.includes(op));
+          return {desplazadas,estado:{vinculacion:{deposito_id:'deposito'}},operaciones:filas,conteos,borradores:{}};
+        },
+        resolverBorradorMp: (op: unknown) => op,
+      },
+    });
+    for (const nombre of ['ActionButton','FormNotice','LoadingDots','MercadoPagoSelectionActions','AmountLabel','CategorySelector']) {
+      adaptadores['../components/' + nombre] = { __esModule: true, default: nombre };
+    }
+  }
   for (const nombre of ['DepositForm', 'DepositIconModal', 'MovementQuickFilters', 'SegmentedSelector', 'MovementSearchFilters', 'MovementFiltersPanel', 'RecurrencePanel', 'PrimaryButton', 'SectionHeader', 'MainHeader', 'MovementCard', 'CollapsibleSectionHeader']) {
     adaptadores['../components/' + nombre] = { __esModule: true, default: nombre };
   }
@@ -119,8 +159,10 @@ export function interfazDetalleDeposito(movimientosIniciales: Movimiento[], opci
   const { cargar } = crearCargadorComponentes(raiz, adaptadores);
   const { TEMAS } = cargar<typeof import('../../src/styles/colors.ts')>('src/styles/colors.ts');
   tema = TEMAS.claro;
-  const pantalla = cargar<typeof import('../../src/screens/DepositDetailScreen.tsx')>(opciones.pantalla === 'movimientos' ? 'src/screens/MovementsScreen.tsx' : 'src/screens/DepositDetailScreen.tsx').default;
-  const propiedades = { route: { params: { depositoId: 'deposito' } }, navigation: { isFocused: () => true, canGoBack: () => true, getParent: () => ({ navigate() {} }), addListener: () => () => {}, goBack() {}, push() {} } };
+  const archivo = opciones.mercadoPago ? 'MercadoPagoScreen' : opciones.categoria ? 'CategoryDetailScreen' : opciones.pantalla === 'movimientos' ? 'MovementsScreen' : 'DepositDetailScreen';
+  const pantalla = cargar<typeof import('../../src/screens/DepositDetailScreen.tsx')>('src/screens/' + archivo + '.tsx').default;
+  const params = opciones.categoria ? { categoria: { id: 'sueldo' }, tipoMovimiento: 'ingreso' } : { depositoId: 'deposito' };
+  const propiedades = { route: { params }, navigation: { isFocused: () => true, canGoBack: () => true, getParent: () => ({ navigate() {} }), addListener: () => () => {}, goBack() {}, push() {} } };
   function renderizar() {
     indice = 0; efectos = [];
     arbol = pantalla(propiedades as unknown as Parameters<typeof pantalla>[0]);
@@ -149,6 +191,16 @@ export function interfazDetalleDeposito(movimientosIniciales: Movimiento[], opci
   }
   return {
     renderizar, asentar, buscar, nodos: (nodo: unknown = arbol) => nodos(nodo), invocar, recuentos, consultas, posicionesScroll, textosRenderizados,
+    prepararFinLista() {
+      const scroll = buscar('ScrollView');
+      const boton = nodos(arbol).find(n => n.type === 'Pressable' && n.props.ref && n.props.collapsable === false)!;
+      const ubicacion = (y: number, alto: number) => ({
+        measureInWindow: (recibir: (...valores: number[]) => void) => recibir(0, y, 360, alto),
+      });
+      (scroll.props.ref as {current:unknown}).current = { getNativeScrollRef: () => ubicacion(0,600) };
+      (boton.props.ref as {current:unknown}).current = ubicacion(560,48);
+      return (y: number, evento = 'onScroll') => invocar(scroll, evento, {nativeEvent:{contentOffset:{y}}});
+    },
     prepararScroll(posicionBoton = 550, posicionEncabezado = 200) {
       const componente = (arbol: unknown): Record<string, unknown> | null => {
         if (Array.isArray(arbol)) { for (const hijo of arbol) { const encontrado = componente(hijo); if (encontrado) return encontrado; } return null; }

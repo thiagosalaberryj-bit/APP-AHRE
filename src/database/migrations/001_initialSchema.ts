@@ -2,6 +2,30 @@ import type { Conexion } from '../types';
 
 export const VERSION_ESQUEMA_INICIAL = 1;
 
+// Datos derivados locales. Los movimientos compensatorios también cuentan.
+function ajustarResumen(fila: 'NEW' | 'OLD') {
+  const signo = fila === 'NEW' ? 1 : -1;
+  const deposito = fila + '.deposito_id';
+  // Milisegundos julianos enteros para que el último ms no se redondee al bloque siguiente.
+  const bloque = `COALESCE(CAST(round(julianday(${fila}.fecha_hora)*86400000) AS INTEGER)/900000,-1)`;
+  const importe = `CASE WHEN round(${fila}.monto,2)=${fila}.monto
+    THEN round(${fila}.monto*100) ELSE ${fila}.monto*100 END`;
+  return `
+    INSERT INTO resumen_categorias_local(deposito_id,categoria,cantidad)
+      VALUES(${deposito},${fila}.categoria,${signo})
+      ON CONFLICT(deposito_id,categoria) DO UPDATE SET cantidad=cantidad+excluded.cantidad;
+    INSERT INTO resumen_impactos_local(deposito_id,bloque,cantidad,centavos)
+      VALUES(${deposito},${bloque},${signo},${signo} *
+        CASE WHEN ${fila}.tipo IN ('ingreso','transferencia_entrada') THEN 1 ELSE -1 END * (${importe}))
+      ON CONFLICT(deposito_id,bloque) DO UPDATE SET
+        cantidad=cantidad+excluded.cantidad, centavos=centavos+excluded.centavos;
+    ${fila === 'OLD' ? `
+      DELETE FROM resumen_categorias_local WHERE deposito_id=${deposito} AND categoria=OLD.categoria AND cantidad=0;
+      DELETE FROM resumen_impactos_local WHERE deposito_id=${deposito} AND bloque=${bloque} AND cantidad=0;
+    ` : ''}
+  `;
+}
+
 export async function aplicarEsquemaInicial(baseDatos: Pick<Conexion, 'execAsync'>) {
   await prepararEsquemaIntegraciones(baseDatos);
   await baseDatos.execAsync(`
@@ -130,6 +154,24 @@ export async function aplicarEsquemaInicial(baseDatos: Pick<Conexion, 'execAsync
       FOREIGN KEY (reversion_de_id) REFERENCES movimientos (id) ON DELETE RESTRICT
     );
 
+    CREATE TABLE IF NOT EXISTS resumen_categorias_local (
+      deposito_id TEXT NOT NULL, categoria TEXT NOT NULL, cantidad INTEGER NOT NULL,
+      PRIMARY KEY(deposito_id,categoria)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS resumen_impactos_local (
+      deposito_id TEXT NOT NULL, bloque INTEGER NOT NULL, cantidad INTEGER NOT NULL, centavos REAL NOT NULL,
+      PRIMARY KEY(deposito_id,bloque)
+    ) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS resumen_movimiento_alta AFTER INSERT ON movimientos
+    BEGIN ${ajustarResumen('NEW')} END;
+    CREATE TRIGGER IF NOT EXISTS resumen_movimiento_baja AFTER DELETE ON movimientos
+    BEGIN ${ajustarResumen('OLD')} END;
+    CREATE TRIGGER IF NOT EXISTS resumen_movimiento_edicion
+      AFTER UPDATE OF deposito_id,categoria,fecha_hora,tipo,monto ON movimientos
+      WHEN OLD.deposito_id<>NEW.deposito_id OR OLD.categoria<>NEW.categoria
+        OR OLD.fecha_hora<>NEW.fecha_hora OR OLD.tipo<>NEW.tipo OR OLD.monto<>NEW.monto
+    BEGIN ${ajustarResumen('OLD')} ${ajustarResumen('NEW')} END;
+
     CREATE TABLE IF NOT EXISTS ejecuciones_recurrencia (
       id TEXT PRIMARY KEY NOT NULL,
       usuario_id TEXT NOT NULL REFERENCES usuarios(id),
@@ -156,13 +198,13 @@ export async function aplicarEsquemaInicial(baseDatos: Pick<Conexion, 'execAsync
     CREATE INDEX IF NOT EXISTS idx_historial_saldos_deposito_fecha
       ON historial_saldos_deposito (deposito_id, fecha_hora DESC);
     CREATE INDEX IF NOT EXISTS idx_movimientos_deposito_fecha
-      ON movimientos (deposito_id, fecha_hora DESC);
+      ON movimientos (deposito_id, fecha_hora DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_movimientos_fecha
-      ON movimientos (fecha_hora DESC);
+      ON movimientos (fecha_hora DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_movimientos_categoria_fecha
-      ON movimientos (categoria, fecha_hora DESC);
+      ON movimientos (categoria, fecha_hora DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_movimientos_tipo_fecha
-      ON movimientos (tipo, fecha_hora DESC);
+      ON movimientos (tipo, fecha_hora DESC, id DESC);
     CREATE INDEX IF NOT EXISTS idx_movimientos_recurrencia
       ON movimientos (recurrencia_id);
     CREATE INDEX IF NOT EXISTS idx_movimientos_transferencia
@@ -696,6 +738,15 @@ export async function prepararEsquemaSincronizacion(conexion: Pick<Conexion, 'ex
   `);
 }
 
+// La consulta y el índice de expresión deben usar el mismo SQL.
+// Equivale a resultadoVisibleMp y a los tres filtros de la revisión.
+export const FILTRO_REVISION_MP = `CASE
+  WHEN json_extract(datos,'$.revisionPendiente') THEN 'pendiente'
+  WHEN json_extract(datos,'$.decision')='registrado'
+    OR (json_extract(datos,'$.registrable') AND coalesce(json_extract(datos,'$.posibleDuplicadoDe'),'')='')
+  THEN json_extract(datos,'$.decision') END`;
+export const ORDEN_REVISION_MP = "julianday(json_extract(datos,'$.fecha')) DESC, clave ASC";
+
 // Tablas auxiliares aditivas; el contrato financiero y su versión se conservan.
 export async function prepararEsquemaIntegraciones(baseDatos: Pick<Conexion, 'execAsync'>) {
   await baseDatos.execAsync(`
@@ -703,6 +754,9 @@ export async function prepararEsquemaIntegraciones(baseDatos: Pick<Conexion, 'ex
       usuario_id TEXT NOT NULL, clave TEXT NOT NULL, datos TEXT NOT NULL,
       PRIMARY KEY(usuario_id, clave)
     );
+    CREATE INDEX IF NOT EXISTS integraciones_revision_mp
+      ON integraciones_locales(usuario_id, ${FILTRO_REVISION_MP}, ${ORDEN_REVISION_MP})
+      WHERE substr(clave,1,6)='mp:op:';
     CREATE TABLE IF NOT EXISTS integraciones_outbox (
       secuencia INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
       usuario_id TEXT NOT NULL, ruta TEXT NOT NULL, datos TEXT NOT NULL,

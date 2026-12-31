@@ -44,53 +44,70 @@ async function obtenerUsuarioEstadisticas() {
   return usuario;
 }
 
-export async function cargarEstadisticas({
-  tipo,
-  rangoResumen,
-  rangoColumnas,
-  agrupacionColumnas,
-  rangoMonto = {},
-}: {tipo:string;rangoResumen:{inicio:Date;fin:Date};rangoColumnas:{inicio:Date;fin:Date};agrupacionColumnas:string;rangoMonto?:FiltrosDatosEstadistica}) {
-  validarTipo(tipo);
-  if (!['dia', 'mes'].includes(agrupacionColumnas)) throw new ErrorBaseDatos('integridad');
-  const rangoResumenISO = convertirRango(rangoResumen);
-  const rangoColumnasISO = convertirRango(rangoColumnas);
-  const usuario = await obtenerUsuarioEstadisticas();
+interface ConsultaEstadisticas {
+  tipo: string;
+  rangoResumen: {inicio: Date; fin: Date};
+  rangoColumnas: {inicio: Date; fin: Date};
+  agrupacionColumnas: string;
+  rangoMonto?: FiltrosDatosEstadistica;
+}
 
-  const [filasResumen, filasColumnas] = await Promise.all([
-    movimientosRepositorio.consultarResumenPorCategoria(
-      usuario.id,
-      tipo,
-      rangoResumenISO.desde,
-      rangoResumenISO.hasta,
-      null, rangoMonto,
-    ),
-    movimientosRepositorio.consultarAgrupacionPorPeriodo(
-      usuario.id,
-      tipo,
-      rangoColumnasISO.desde,
-      rangoColumnasISO.hasta,
-      agrupacionColumnas,
-      null, null, rangoMonto,
-    ),
-  ]);
-  const categorias = normalizarCategorias(filasResumen);
-
+async function leerResumen(usuario: string, tipo: string, rango: ReturnType<typeof convertirRango>, filtros: FiltrosDatosEstadistica) {
+  const categorias = normalizarCategorias(await movimientosRepositorio.consultarResumenPorCategoria(
+    usuario, tipo, rango.desde, rango.hasta, null, filtros,
+  ));
   return {
-    resumen: {
-      categorias,
-      total: redondearMonto(categorias.reduce((suma, fila) => suma + fila.total, 0)),
-      cantidad: categorias.reduce((suma, fila) => suma + fila.cantidad, 0),
-    },
-    columnas: filasColumnas.map((fila) => ({
-      periodo: fila.periodo,
-      categoria: fila.categoria,
-      total: redondearMonto(fila.total),
-    })),
+    categorias,
+    total: redondearMonto(categorias.reduce((suma, fila) => suma + fila.total, 0)),
+    cantidad: categorias.reduce((suma, fila) => suma + fila.cantidad, 0),
   };
 }
 
-export async function cargarDetalleCategoriaEstadistica({ categoria, tipo, anio, mes, rangoMonto = {} }: {categoria:string;tipo:string;anio:number;mes:number;rangoMonto?:FiltrosDatosEstadistica}) {
+async function leerColumnas(usuario: string, tipo: string, rango: ReturnType<typeof convertirRango>, agrupacion: string, filtros: FiltrosDatosEstadistica) {
+  const filas = await movimientosRepositorio.consultarAgrupacionPorPeriodo(
+    usuario, tipo, rango.desde, rango.hasta, agrupacion, null, null, filtros,
+  );
+  return filas.map(fila => ({periodo: fila.periodo, categoria: fila.categoria, total: redondearMonto(fila.total)}));
+}
+
+// Una instancia por pantalla enfocada. Reutilizar solo el último período de cada gráfico.
+export function crearConsultaEstadisticas() {
+  let ultimoResumen: {clave: string; datos: Awaited<ReturnType<typeof leerResumen>>} | undefined;
+  let ultimasColumnas: {clave: string; datos: Awaited<ReturnType<typeof leerColumnas>>} | undefined;
+  let turno = 0;
+  return async ({tipo, rangoResumen, rangoColumnas, agrupacionColumnas, rangoMonto = {}}: ConsultaEstadisticas) => {
+    const solicitud = ++turno;
+    validarTipo(tipo);
+    if (!['dia', 'mes'].includes(agrupacionColumnas)) throw new ErrorBaseDatos('integridad');
+    const mes = convertirRango(rangoResumen), periodo = convertirRango(rangoColumnas);
+    const {id} = await obtenerUsuarioEstadisticas();
+    const claveResumen = JSON.stringify([id, tipo, rangoMonto, mes]);
+    const claveColumnas = JSON.stringify([id, tipo, rangoMonto, periodo, agrupacionColumnas]);
+    const [resumen, columnas] = await Promise.all([
+      ultimoResumen?.clave === claveResumen ? ultimoResumen.datos : leerResumen(id, tipo, mes, rangoMonto),
+      ultimasColumnas?.clave === claveColumnas ? ultimasColumnas.datos : leerColumnas(id, tipo, periodo, agrupacionColumnas, rangoMonto),
+    ]);
+    if (solicitud === turno) {
+      ultimoResumen = {clave: claveResumen, datos: resumen};
+      ultimasColumnas = {clave: claveColumnas, datos: columnas};
+    }
+    return {resumen, columnas};
+  };
+}
+
+export function cargarEstadisticas(consulta: ConsultaEstadisticas) {
+  return crearConsultaEstadisticas()(consulta);
+}
+
+interface ConsultaCategoria {
+  categoria: string;
+  tipo: string;
+  anio: number;
+  mes: number;
+  rangoMonto?: FiltrosDatosEstadistica;
+}
+
+async function prepararConsultaCategoria({ categoria, tipo, anio, mes, rangoMonto = {} }: ConsultaCategoria) {
   validarTipo(tipo);
   const catalogo = tipo === 'ingreso' ? CATEGORIAS_INGRESO : CATEGORIAS_EGRESO;
   if (
@@ -114,10 +131,27 @@ export async function cargarDetalleCategoriaEstadistica({ categoria, tipo, anio,
     : anioActual;
   const anioMinimoDisponible = Math.min(anioCreacion, anioActual - 1);
   const anioConsultado = Math.max(anioMinimoDisponible, Math.min(anio, anioActual));
+  const consultarMes = (cursor?: { fecha_hora: string; id: string }) =>
+    movimientosRepositorio.consultarDetalleMesCategoria(
+      usuario.id, tipo, categoria,
+      new Date(anioConsultado, mes, 1).toISOString(),
+      new Date(anioConsultado, mes + 1, 1).toISOString(),
+      null, rangoMonto, cursor,
+    );
+  return { usuario, anioConsultado, anioMinimoDisponible, consultarMes };
+}
+
+export async function cargarPaginaCategoriaEstadistica(consulta: ConsultaCategoria, cursor: { fecha_hora: string; id: string }) {
+  const { consultarMes } = await prepararConsultaCategoria(consulta);
+  const { movimientos, paginaCompleta } = await consultarMes(cursor);
+  return { movimientos, paginaCompleta };
+}
+
+export async function cargarDetalleCategoriaEstadistica(consulta: ConsultaCategoria) {
+  const { tipo, categoria, rangoMonto } = consulta;
+  const { usuario, anioConsultado, anioMinimoDisponible, consultarMes } = await prepararConsultaCategoria(consulta);
   const inicioAnio = new Date(anioConsultado, 0, 1);
   const finAnio = new Date(anioConsultado + 1, 0, 1);
-  const inicioMes = new Date(anioConsultado, mes, 1);
-  const finMes = new Date(anioConsultado, mes + 1, 1);
   const [filasEvolucion, detalleMes] = await Promise.all([
     movimientosRepositorio.consultarAgrupacionPorPeriodo(
       usuario.id,
@@ -127,14 +161,7 @@ export async function cargarDetalleCategoriaEstadistica({ categoria, tipo, anio,
       'mes',
       categoria, null, rangoMonto,
     ),
-    movimientosRepositorio.consultarDetalleMesCategoria(
-      usuario.id,
-      tipo,
-      categoria,
-      inicioMes.toISOString(),
-      finMes.toISOString(),
-      null, rangoMonto,
-    ),
+    consultarMes(),
   ]);
   const totalesMes = new Map(filasEvolucion.map((fila) => [
     Number(fila.periodo.slice(5, 7)) - 1,
@@ -153,6 +180,7 @@ export async function cargarDetalleCategoriaEstadistica({ categoria, tipo, anio,
       total: redondearMonto(detalleMes.resumen?.total),
       cantidad: Number(detalleMes.resumen?.cantidad) || 0,
     },
-    movimientos: detalleMes.movimientos || [],
+    movimientos: detalleMes.movimientos,
+    paginaCompleta: detalleMes.paginaCompleta,
   };
 }

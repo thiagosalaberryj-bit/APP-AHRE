@@ -70,3 +70,36 @@ test('las páginas rechazan depósitos ajenos, inactivos y sesiones vencidas sin
   await assert.rejects(e.consultarPaginaMovimientosDeposito(ajeno.id, { depositoIds: [ajeno.id] }));
   await e.cerrarSesion(); await assert.rejects(e.consultarPaginaMovimientosDeposito(id));
 });
+
+test('resumen derivado equivale al historial con cambio de mes, edición, eliminación y rollback',async t=>{
+  const e=await preparar(t);
+  await e.prepararDatosPrueba();
+  const {usuario}=await e.obtenerSesionActual();assert.ok(usuario);
+  const datos={usuario_id:usuario.id,tipo:'banco' as const,saldo_inicial:10000,icono:'cash-outline',fecha_creacion:'2020-01-01T00:00:00.000Z'};
+  const a=await e.depositosRepositorio.crear({...datos,nombre:'Resumen origen'});
+  const b=await e.depositosRepositorio.crear({...datos,nombre:'Resumen destino'});
+  const corte='2026-11-30T18:15:00.000Z';
+  const verificar=async ()=>{
+    for(const deposito of [a,b]){
+      const filas=e.base.prepare('SELECT categoria,tipo,monto,fecha_hora FROM movimientos WHERE deposito_id=?').all(deposito.id);
+      const esperado=filas.filter(f=>Date.parse(String(f.fecha_hora))>=Date.parse(corte)).reduce((n,f)=>n+(f.tipo==='ingreso'?1:-1)*Number(f.monto),0);
+      const resumen=await e.movimientosRepositorio.consultarResumenDeposito(deposito.id,corte);
+      assert.equal(resumen.cantidad,filas.length);
+      assert.equal(resumen.impactoMovimientos.toFixed(2),esperado.toFixed(2));
+      assert.deepEqual(Array.from(resumen.categorias).sort(),[...new Set(filas.map(f=>f.categoria))].sort());
+    }
+  };
+  for(const [id,fecha_hora,monto] of [['antes','2026-11-30T18:14:59.999Z',23.45],['justo','2026-12-01T00:00:00+05:45',67.89],['otro',corte,0.11]] as const){
+    await e.movimientosRepositorio.crear({id,deposito_id:a.id,tipo:'ingreso',categoria:'sueldo',monto,descripcion:'Prueba',fecha_hora});
+  }
+  await verificar();
+  e.base.exec('BEGIN');
+  try{
+    e.base.prepare("UPDATE movimientos SET deposito_id=?,categoria='otros',tipo='egreso',monto=9.25,fecha_hora=? WHERE id='antes'").run(b.id,corte);
+    e.base.prepare("DELETE FROM movimientos WHERE id='justo'").run();
+    await verificar();
+  }finally{e.base.exec('ROLLBACK');}
+  await verificar();
+  e.base.exec("DELETE FROM movimientos WHERE id IN ('antes','justo','otro')");
+  await verificar();
+});

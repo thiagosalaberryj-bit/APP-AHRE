@@ -145,3 +145,29 @@ test('el rango filtra movimientos antes de sumar y se conserva en resumen, colum
   assert.equal(sinDepositos.resumen.cantidad, 0);
   await assert.rejects(e.movimientosRepositorio.consultarResumenPorCategoria(datos.usuarioId, 'egreso', rango.inicio.toISOString(), rango.fin.toISOString(), null, { minimo: 5000, maximo: 1000 }));
 });
+
+test('Estadísticas consulta solo el período que cambia y renueva ambos gráficos por filtros o foco', async t => {
+  const sql: string[] = [];
+  const e = await preparar(t, true, {url:'', fetch, registrarSql:q=>sql.push(q)});
+  await e.prepararDatosPrueba();
+  const anio = new Date().getFullYear();
+  const rango = {inicio:new Date(anio,0,1), fin:new Date(anio+1,0,1)};
+  const mes = {inicio:rango.inicio, fin:new Date(anio,1,1)};
+  const consulta = {tipo:'ingreso', rangoResumen:rango, rangoColumnas:rango, agrupacionColumnas:'mes'};
+  const leer = e.crearConsultaEstadisticas();
+  const contar = () => sql.splice(0).filter(q=>/GROUP BY (periodo|m.categoria)/.test(q)).length;
+  contar();
+  const inicial = await leer(consulta);
+  assert.equal(contar(),2);
+  const parcial = await leer({...consulta,rangoResumen:mes});
+  assert.equal(contar(),1); assert.equal(parcial.columnas,inicial.columnas);
+  const diario = await leer({...consulta,rangoResumen:mes,agrupacionColumnas:'dia'});
+  assert.equal(contar(),1); assert.equal(diario.resumen,parcial.resumen);
+  const filtro = {...consulta,rangoResumen:mes,agrupacionColumnas:'dia',rangoMonto:{minimo:50}};
+  const filtrado = await leer(filtro);
+  assert.equal(contar(),2);
+  assert.deepEqual(filtrado, await e.crearConsultaEstadisticas()(filtro));
+  assert.equal(contar(),2);
+  const vacio = await leer({...filtro,rangoMonto:{depositos:[]}});
+  assert.equal(contar(),2); assert.equal(vacio.columnas.length,0); assert.equal(vacio.resumen.total,0);
+});

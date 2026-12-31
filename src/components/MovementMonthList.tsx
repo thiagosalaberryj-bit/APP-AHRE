@@ -30,7 +30,7 @@ export default function ListaMesesMovimientos({ datos, tema, alPresionar }: {
             <PuntosCarga color={tema.foco} size="small"/>
             <Text style={estilos.textoBoton}>Cargando movimientos…</Text>
           </View> : <>
-          {pagina?.movimientos.map(movimiento => <TarjetaMovimientoMemorizada key={movimiento.id} tema={tema} movimiento={movimiento} alPresionar={alPresionar}/>)}
+          {datos.ventana.renderizar(mes, pagina.movimientos, movimiento => <TarjetaMovimientoMemorizada key={movimiento.id} tema={tema} movimiento={movimiento} alPresionar={alPresionar}/>)}
 
           {pagina.cargando || pagina.hayMas || pagina.error ? <View collapsable={false} nativeID={`cargar-mes-${mes}`} ref={nodo => { datos.referenciaBoton(mes, nodo); }}>
             <Pressable android_ripple={RETROALIMENTACION_PULSACION} accessibilityRole="button" accessibilityLabel={`Cargar más movimientos de ${titulo}`}
