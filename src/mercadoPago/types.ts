@@ -8,6 +8,7 @@ export interface OperacionMp {
 }
 export interface VinculacionMp { deposito_id: string; cuenta_id: string; version: string; activa: number; meses: number; desde: string | null; hasta: string | null; error: string | null; }
 export interface EstadoMp {
+  revisionMp?: number;
   identificacionDisponible?: boolean;
   sentidoManual?: boolean;
   settlement?: boolean;

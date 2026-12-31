@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { createContext, SourceTextModule, SyntheticModule } from 'node:vm';
-import { URL } from 'node:url';
-import { compilarFuente } from './helpers/typescript.ts';
+import {crearCargadorComponentes} from './helpers/componentInterface.ts';
 import { agruparMovimientosMp, alternarSeleccionMp } from '../src/mercadoPago/mercadoPagoPresentation.ts';
 import { resultadoPendienteMp, resultadoVisibleMp, type OperacionMp } from '../src/mercadoPago/types.ts';
 
@@ -32,57 +29,78 @@ test('los resultados ocultan los no registrables y conservan las filas ya regist
   assert.equal(resultadoPendienteMp({...base, decision: 'registrado', registrable: false, revisionPendiente: true}), true);
 });
 class SocketPrueba {
-  onopen: (() => void) | null = null;
-  onmessage: ((evento: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  onclose: (() => void) | null = null;
-  cerrado = false; enviados: string[] = [];
-  send(mensaje: string) { this.enviados.push(mensaje); }
-  close() { if (this.cerrado) return; this.cerrado = true; this.onclose?.(); }
-  recibir(datos: object) { this.onmessage?.({ data: JSON.stringify(datos) }); }
+  readyState=0;
+  onopen=()=>{};
+  onmessage=(_evento:{data:string})=>{};
+  onclose=(_evento:{code:number})=>{};
+  enviados:{canal:string;desde?:number;confirmado?:number}[]=[];
+  send(texto:string){this.enviados.push(JSON.parse(texto));}
+  abrir(){this.readyState=1;this.onopen();}
+  recibir(datos:object){this.onmessage({data:JSON.stringify(datos)});}
+  close(){if(this.readyState===3)return;this.readyState=3;this.onclose({code:1000});}
 }
-const vaciar = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-async function escenarioSocket() {
-  const tiempos = new Map<number, () => void>(), intervalos = new Map<number, () => void>(); let secuencia = 0;
-  const contexto = createContext({
-    setTimeout: (f: () => void) => { tiempos.set(++secuencia, f); return secuencia; }, clearTimeout: (id: number) => tiempos.delete(id),
-    setInterval: (f: () => void) => { intervalos.set(++secuencia, f); return secuencia; }, clearInterval: (id: number) => intervalos.delete(id),
+const vaciar=()=>new Promise<void>(r=>setImmediate(r));
+function escenarioSocket(ticket=async()=>'temporal'){
+  const sockets:SocketPrueba[]=[];
+  const adaptadores:Record<string,unknown>={
+    './remote':{},'../authentication/sessionService':{obtenerSesionActual:async()=>({usuario:{id:'propio'}})},
+  };
+  const {cargar}=crearCargadorComponentes(process.cwd(),adaptadores);
+  const {crearTransporte}=cargar<typeof import('../src/sync/realtime')>('src/sync/realtime.ts');
+  const transporte=crearTransporte(ticket,token=>{
+    assert.equal(token,'temporal');
+    const ws=new SocketPrueba();sockets.push(ws);return ws as unknown as WebSocket;
   });
-  const archivo = new URL('../src/mercadoPago/mercadoPagoRealtime.ts', import.meta.url);
-  const modulo = new SourceTextModule(compilarFuente(await readFile(archivo, 'utf8'), archivo.pathname), { context: contexto });
-  await modulo.link(async nombre => new SyntheticModule(nombre.includes('sessionService') ? ['obtenerSesionActual'] : ['obtenerSesionRemota', 'solicitarRemoto', 'URL_SERVIDOR'], function () {
-    if (nombre.includes('sessionService')) this.setExport('obtenerSesionActual', async () => ({}));
-    else { this.setExport('obtenerSesionRemota', async () => null); this.setExport('solicitarRemoto', async () => ({})); this.setExport('URL_SERVIDOR', 'https://example.test/api/v1'); }
-  }, { context: contexto }));
-  await modulo.evaluate();
-  const { seguirConsultaMp } = modulo.namespace as unknown as typeof import('../src/mercadoPago/mercadoPagoRealtime');
-  const sockets: SocketPrueba[] = [], protocolos: string[][] = [];
-  const dependencias = { obtenerAcceso: async () => ({ url: 'wss://example.test', ticket: 'temporal', canal: 'mp:propio' }), crearSocket: (_url: string, p: string[]) => { protocolos.push(p); const socket = new SocketPrueba(); sockets.push(socket); return socket as unknown as WebSocket; } };
-  return { seguirConsultaMp, dependencias, sockets, protocolos, tiempos, intervalos };
+  adaptadores['../sync/realtime']={transporteCompartido:transporte};
+  transporte.activar('propio');
+  const {seguirConsultaMp}=cargar<typeof import('../src/mercadoPago/mercadoPagoRealtime')>('src/mercadoPago/mercadoPagoRealtime.ts');
+  return {seguirConsultaMp,sockets,transporte};
 }
-test('el WebSocket filtra eventos ajenos y cierra conexión y temporizadores al completar la búsqueda', async () => {
-  const e = await escenarioSocket(); let llamadas = 0;
-  e.seguirConsultaMp('trabajo', 'v1', async () => { llamadas++; return llamadas === 1; }, () => {}, e.dependencias);
-  await vaciar(); const socket = e.sockets[0]; socket.onopen?.();
-  assert.equal(e.protocolos[0].join('|'), 'ahre.social.v1|ticket.temporal');
-  socket.recibir({ tipo: 'mercado_pago', canal: 'mp:ajeno', trabajoId: 'trabajo', version: 'v1' });
-  socket.recibir({ tipo: 'mercado_pago', canal: 'mp:propio', trabajoId: 'otro', version: 'v1' });
-  socket.recibir({ tipo: 'mercado_pago', canal: 'mp:propio', trabajoId: 'trabajo', version: 'anterior' });
-  await vaciar(); assert.equal(llamadas, 1);
-  socket.recibir({ tipo: 'mercado_pago', canal: 'mp:propio', trabajoId: 'trabajo', version: 'v1' });
-  await vaciar(); assert.equal(llamadas, 2); assert.equal(socket.cerrado, true); assert.equal(e.tiempos.size, 0); assert.equal(e.intervalos.size, 0);
+const canal='mp:propio';
+test('Mercado Pago y Social comparten un socket, filtran eventos y no revisan cada 15 segundos con el servidor actual',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const e=escenarioSocket();
+  let consultas=0;
+  const dejar=e.transporte.seguir({usuarioId:'propio',canal:'sala:1',cursor:1,aplicar:async()=>1});
+  const detener=e.seguirConsultaMp('trabajo','v1',async()=>{consultas++;return true;},()=>{});
+  await vaciar();assert.equal(e.sockets.length,1);
+  const ws=e.sockets[0];ws.abrir();
+  assert.deepEqual(ws.enviados.map(m=>m.canal),['sala:1',canal]);
+  ws.recibir({tipo:'recuperar',canal:'sala:1',hasta:1});
+  ws.recibir({tipo:'recuperar',canal,hasta:4});
+  await vaciar();
+  t.mock.timers.tick(600000);
+  ws.recibir({tipo:'mercado_pago',canal:'mp:ajeno',trabajoId:'trabajo',version:'v1'});
+  ws.recibir({tipo:'mercado_pago',canal,trabajoId:'otro',version:'v1'});
+  ws.recibir({tipo:'mercado_pago',canal,trabajoId:'trabajo',version:'anterior'});
+  await vaciar();assert.equal(consultas,1);
+  ws.recibir({tipo:'mercado_pago',canal,trabajoId:'trabajo',version:'v1',id:5});
+  await vaciar();assert.equal(consultas,2);assert.equal(ws.enviados.at(-1)?.confirmado,5);
+  detener();dejar();await vaciar();assert.equal(ws.readyState,3);assert.equal(e.sockets.length,1);
 });
-test('salir o pasar a segundo plano cancela reconexiones y no abre un socket después de obtener un ticket tardío', async () => {
-  const e = await escenarioSocket(); let entregar!: (valor: { url: string; ticket: string; canal: string }) => void;
-  const detener = e.seguirConsultaMp('trabajo', 'v1', async () => true, () => {}, { ...e.dependencias, obtenerAcceso: () => new Promise(resolve => { entregar = resolve; }) });
-  detener(); entregar({ url: 'wss://example.test', ticket: 'tardio', canal: 'mp:propio' }); await vaciar();
-  assert.equal(e.sockets.length, 0); assert.equal(e.tiempos.size, 0); assert.equal(e.intervalos.size, 0);
+test('al dejar la pantalla antes del ticket, el resultado tardío no abre la conexión',async()=>{
+  let entregar!:(ticket:string)=>void;
+  const e=escenarioSocket(()=>new Promise(resolve=>{entregar=resolve;}));
+  const detener=e.seguirConsultaMp('trabajo','v1',async()=>true,()=>{});
+  await vaciar();detener();entregar('temporal');await vaciar();
+  assert.equal(e.sockets.length,0);
 });
-test('eventos durante una descarga se agrupan y el último estado termina la suscripción', async () => {
-  const e = await escenarioSocket(); let llamadas = 0, liberar!: (activa: boolean) => void;
-  e.seguirConsultaMp('trabajo', 'v1', () => { llamadas++; return llamadas === 1 ? new Promise(resolve => { liberar = resolve; }) : Promise.resolve(false); }, () => {}, e.dependencias);
-  await vaciar(); const socket = e.sockets[0]; socket.onopen?.();
-  const evento = { tipo: 'mercado_pago', canal: 'mp:propio', trabajoId: 'trabajo', version: 'v1' };
-  socket.recibir(evento); socket.recibir(evento); socket.recibir(evento); await vaciar(); assert.equal(llamadas, 1);
-  liberar(true); await vaciar(); assert.equal(llamadas, 2); assert.equal(socket.cerrado, true); assert.equal(e.intervalos.size, 0);
+test('Mercado Pago agrupa eventos durante una descarga y libera el transporte al completar el trabajo',async()=>{
+  const e=escenarioSocket();let consultas=0,liberar!:(activa:boolean)=>void;
+  e.seguirConsultaMp('trabajo','v1',()=>++consultas===1?new Promise(r=>{liberar=r;}):Promise.resolve(false),()=>{});
+  await vaciar();const ws=e.sockets[0];ws.abrir();
+  ws.recibir({tipo:'recuperar',canal,hasta:1});
+  for(const id of [2,3,4])ws.recibir({tipo:'mercado_pago',canal,id,trabajoId:'trabajo',version:'v1'});
+  assert.equal(consultas,1);liberar(true);await vaciar();
+  assert.equal(consultas,2);assert.equal(ws.readyState,3);
+});
+test('la API anterior conserva recuperación acotada al uso sin enviar confirmaciones incompatibles',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const e=escenarioSocket();let consultas=0;
+  const detener=e.seguirConsultaMp('trabajo','v1',async()=>{consultas++;return true;},()=>{});
+  await vaciar();const ws=e.sockets[0];ws.abrir();
+  ws.recibir({tipo:'recuperar',canal});await vaciar();
+  t.mock.timers.tick(15000);await vaciar();assert.equal(consultas,2);
+  assert.equal(ws.enviados.length,1);
+  detener();t.mock.timers.tick(60000);assert.equal(consultas,2);
 });

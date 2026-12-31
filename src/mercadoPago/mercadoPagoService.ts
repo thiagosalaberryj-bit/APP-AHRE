@@ -1,3 +1,4 @@
+import { guardarOperaciones, leerOperaciones, leerRevisionMp, leerConteosMp, MARCA_OPERACIONES } from './operationStore';
 import { ErrorBaseDatos } from '../database/errors';
 import * as Crypto from 'expo-crypto';
 import { obtenerSesionActual } from '../authentication/sessionService';
@@ -21,14 +22,38 @@ export function resolverBorradorMp(op: OperacionMp, borrador?: BorradorMp): Borr
   return { tipo, categoria: tipo && borrador?.tipo === tipo ? borrador.categoria : op.categoria, descripcion: borrador?.descripcion ?? op.descripcion, ...(sentidoManual ? {sentidoManual} : {}) };
 }
 export async function usuarioIntegraciones() { const { usuario } = await obtenerSesionActual(); if (!usuario) throw new ErrorMercadoPago('Iniciá sesión para continuar.'); return usuario; }
+export async function cargarEstadoMp() {
+  const usuario = await usuarioIntegraciones();
+  return leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL);
+}
 export async function cargarMercadoPago() {
   const usuario = await usuarioIntegraciones();
   return { estado: await leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL), operaciones: await leerDato<OperacionMp[]>(usuario.id, 'mp:operaciones', []) };
 }
+export async function cargarVistaMp(limites: Record<OperacionMp['decision'],number>, seleccionadas: string[] = []) {
+  const usuario = await usuarioIntegraciones();
+  return ejecutarLecturaConConexion(async c => {
+    const estado = await leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL, c);
+    const revision = await leerRevisionMp(c, usuario.id, limites);
+    // Una operación marcada puede salir del primer bloque al entrar pagos más recientes.
+    const faltantes = new Set(seleccionadas);
+    for (const op of revision.operaciones) faltantes.delete(op.id);
+    const desplazadas = (await leerOperaciones(c, usuario.id, [...faltantes])).filter(resultadoVisibleMp);
+    const filas = await c.getAllAsync<{clave:string; datos:string}>(`SELECT clave,datos FROM integraciones_locales
+      WHERE usuario_id=? AND clave IN (SELECT 'mp:borrador:' || value FROM json_each(?))`,
+      [usuario.id, JSON.stringify([...revision.operaciones, ...desplazadas].map(op => op.id))]);
+    const borradores = Object.fromEntries(filas.map(f => [f.clave.slice(12), JSON.parse(f.datos) as BorradorMp]));
+    return {estado, ...revision, desplazadas, borradores};
+  });
+}
 export async function consultarResumenMp() {
-  const { estado, operaciones } = await cargarMercadoPago();
-  if (!estado.vinculacion) return null;
-  return { depositoId: estado.vinculacion.deposito_id, obtenidos: operaciones.filter(resultadoVisibleMp).length, pendientes: operaciones.filter(resultadoPendienteMp).length };
+  const usuario = await usuarioIntegraciones();
+  return ejecutarLecturaConConexion(async c => {
+    const estado = await leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL, c);
+    if (!estado.vinculacion) return null;
+    const {obtenidos, pendientes} = await leerConteosMp(usuario.id, c);
+    return {depositoId: estado.vinculacion.deposito_id, obtenidos, pendientes};
+  });
 }
 export async function consultarHistorialMp() {
   const usuario = await usuarioIntegraciones(), remota = await obtenerSesionRemota(usuario.id);
@@ -38,7 +63,7 @@ export async function consultarHistorialMp() {
     if ((await obtenerSesionActual()).usuario?.id !== usuario.id) return [];
     await ejecutarTransaccion(c => guardarDato(c, usuario.id, 'mp:consultas', consultas));
     return consultas;
-    } catch (error) { if (!(error instanceof ErrorRemoto) || error.estado !== 0) throw error; }
+    } catch (error) { if (!(error instanceof ErrorRemoto) || !error.temporal) throw error; }
   }
   if ((await obtenerSesionActual()).usuario?.id !== usuario.id) return [];
   return leerDato<ConsultaMp[]>(usuario.id, 'mp:consultas', []);
@@ -64,10 +89,11 @@ export async function desvincularEnConexion(c: Conexion, usuarioId: string, depo
   await encolarIntegracion(c, usuarioId, '/mercado-pago/desvincular', { ...(version ? { version } : {}) }, 0);
   await guardarDato(c, usuarioId, 'mp:estado', { ...estado, vinculacion: null });
   await guardarDato(c, usuarioId, 'mp:operaciones', []);
+  await guardarDato(c, usuarioId, 'mp:cursor', null);
   await c.runAsync("DELETE FROM integraciones_outbox WHERE usuario_id=? AND ruta='/mercado-pago/decisiones'", [usuarioId]);
   await c.runAsync("UPDATE avisos_locales SET resuelta=1 WHERE usuario_id=? AND json_extract(datos,'$.tipo')='mercado_pago'", [usuarioId]);
 }
-export async function desvincularMercadoPago() { const usuario = await usuarioIntegraciones(); await ejecutarTransaccion(c => desvincularEnConexion(c, usuario.id)); avisarIntegraciones(); }
+export async function desvincularMercadoPago() { const usuario = await usuarioIntegraciones(); await ejecutarTransaccion(c => desvincularEnConexion(c, usuario.id)); avisarIntegraciones('cola'); }
 export async function guardarBorradorMp(id: string, borrador: BorradorMp) {
   const usuario = await usuarioIntegraciones();
   await ejecutarTransaccion(async c => {
@@ -97,8 +123,10 @@ export async function decidirMovimientosMp(ids: string[], decision: 'registrado'
     const deposito = await depositosRepositorio.consultarPorId(v.deposito_id, c);
     if (!deposito?.activo || deposito.usuario_id !== usuario.id) throw new ErrorMercadoPago('El depósito ya no está disponible.');
     const operaciones = await leerDato<OperacionMp[]>(usuario.id, 'mp:operaciones', [], c);
+    const porId = new Map(operaciones.map(op => [op.id, op]));
+    const modificadas: OperacionMp[] = [];
     for (const id of new Set(ids)) {
-      const op = operaciones.find(f => f.id === id); if (!op) throw new ErrorMercadoPago('Actualizá la lista de movimientos.');
+      const op = porId.get(id); if (!op) throw new ErrorMercadoPago('Actualizá la lista de movimientos.');
       if (decision === 'registrado' && op.decision === 'registrado') continue;
       const guardado = borradores[id] || await leerDato<BorradorMp>(usuario.id, 'mp:borrador:' + id, { tipo: op.tipo, categoria: op.categoria }, c);
       const sentidoManual = estado.sentidoManual ? sentidoManualMp(op, guardado) : undefined;
@@ -126,18 +154,21 @@ export async function decidirMovimientosMp(ids: string[], decision: 'registrado'
       }
       await encolarIntegracion(c, usuario.id, '/mercado-pago/decisiones', { version: v.version, pagoId: id, decision, movimientoId, huella: op.huella, sentidoManual });
       op.decision = decision === 'recuperado' ? 'pendiente' : decision === 'revisado' ? 'registrado' : decision;
+      modificadas.push(op);
       op.movimientoId = movimientoId; op.revisionPendiente = false;
       if (decision === 'registrado' && sentidoManual) {
         op.tipo = sentidoManual;
         op.pendienteConfirmacion = false;
       }
     }
-    await guardarDato(c, usuario.id, 'mp:operaciones', operaciones);
+    const porFilas = await c.getFirstAsync("SELECT 1 FROM integraciones_locales WHERE usuario_id=? AND clave='mp:operaciones' AND datos=?", [usuario.id, MARCA_OPERACIONES]);
+    if (porFilas) await guardarOperaciones(c, usuario.id, modificadas);
+    else await guardarDato(c, usuario.id, 'mp:operaciones', operaciones);
     const pendientes = operaciones.filter(resultadoPendienteMp).length;
     const avisos = await c.getAllAsync<{ id: string; datos: string }>("SELECT id,datos FROM avisos_locales WHERE usuario_id=? AND json_extract(datos,'$.tipo')='mercado_pago'", [usuario.id]);
     for (const aviso of avisos) await c.runAsync('UPDATE avisos_locales SET datos=?,resuelta=? WHERE usuario_id=? AND id=?', [JSON.stringify({ ...JSON.parse(aviso.datos), pendientes, mensaje: `${operaciones.filter(resultadoVisibleMp).length} obtenidos · ${pendientes} pendientes` }), pendientes ? 0 : 1, usuario.id, aviso.id]);
     return pendientes;
-  }); avisarIntegraciones(); return resultado;
+  }); avisarIntegraciones('cola'); return resultado;
 }
 export async function consultarCompatiblesMp(op: OperacionMp) {
   const usuario = await usuarioIntegraciones(), estado = await leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL);

@@ -5,7 +5,7 @@ import { obtenerSesionActual } from '../authentication/sessionService';
 import { ejecutarTransaccion } from '../database/transactions';
 import { desvincularEnConexion, ESTADO_MP_INICIAL } from '../mercadoPago/mercadoPagoService';
 import { avisarIntegraciones, leerDato } from '../integrations/integrationStore';
-import type { OperacionMp } from '../mercadoPago/types';
+import { leerConteosMp } from '../mercadoPago/operationStore';
 import {
   convertirSaldoInicial,
   resolverColorDeposito,
@@ -126,11 +126,11 @@ export async function consultarDetalleDeposito(depositoId: string) {
   const ahora = new Date();
   const resumen = await movimientosRepositorio.consultarResumenDeposito(deposito.id, new Date(ahora.getFullYear(), ahora.getMonth(), 1).toISOString());
   const estadoMp = await leerDato(deposito.usuario_id, 'mp:estado', ESTADO_MP_INICIAL);
-  const operacionesMp = estadoMp.vinculacion?.deposito_id === deposito.id ? await leerDato<OperacionMp[]>(deposito.usuario_id, 'mp:operaciones', []) : null;
+  const operacionesMp = estadoMp.vinculacion?.deposito_id === deposito.id ? await leerConteosMp(deposito.usuario_id) : null;
 
   return {
     deposito,
-    mercadoPago: operacionesMp ? { obtenidos: operacionesMp.length, pendientes: operacionesMp.filter(f => f.decision === 'pendiente' || f.revisionPendiente).length } : null,
+    mercadoPago: operacionesMp ? { obtenidos: operacionesMp.filas, pendientes: operacionesMp.pendientesDeposito } : null,
     cantidadMovimientos: resumen.cantidad,
     categoriasMovimientos: resumen.categorias,
     comparacionMensual: calcularComparacionMensual(deposito, resumen.impactoMovimientos, resumen.impactoAjustes),
@@ -183,6 +183,6 @@ export async function eliminarDeposito(depositoId: string) {
   if (!eliminado) {
     throw new ErrorDeposito('deposito_no_encontrado');
   }
-  avisarIntegraciones();
+  avisarIntegraciones('cola');
   return true;
 }

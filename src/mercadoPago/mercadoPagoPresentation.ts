@@ -5,9 +5,12 @@ export function ordenarMovimientosMp(operaciones: OperacionMp[]) {
 }
 
 export function agruparMovimientosMp(operaciones: OperacionMp[], limite: number) {
-  const ordenadas = ordenarMovimientosMp(operaciones);
+  return agruparOrdenadasMp(ordenarMovimientosMp(operaciones).slice(0, limite));
+}
+
+export function agruparOrdenadasMp(ordenadas: OperacionMp[]) {
   const grupos: { dia: string; titulo: string; operaciones: OperacionMp[] }[] = [];
-  for (const op of ordenadas.slice(0, limite)) {
+  for (const op of ordenadas) {
     const fecha = new Date(op.fecha);
     const dia = [fecha.getFullYear(), fecha.getMonth(), fecha.getDate()].join('-');
     let grupo = grupos.at(-1);

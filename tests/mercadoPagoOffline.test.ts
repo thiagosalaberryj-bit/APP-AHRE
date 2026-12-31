@@ -251,3 +251,36 @@ test('la sincronización repara metadatos con cero usos y reemplaza el sentido a
  const borradores=await e.cargarBorradoresMp();assert.equal(e.resolverBorradorMp(datos.operaciones[0],borradores[pago.id]).tipo,'egreso');
  await e.sincronizarIntegraciones(false,false);assert.equal(identificaciones,1);
 });
+
+test('la revisión pagina por filtro, conserva conteos y recupera borradores incluso con copias anteriores', async t => {
+  const { e, usuario, pago, guardar } = await escenario(t);
+  const filas: OperacionMp[] = [
+    {...pago,id:'3',fecha:'2026-12-16T00:00:00Z'},
+    {...pago,id:'2',fecha:'2026-12-15T21:00:00-03:00'},
+    {...pago,id:'1',fecha:'2026-12-15T12:00:00Z'},
+    {...pago,id:'4',posibleDuplicadoDe:'2'},
+    {...pago,id:'5',registrable:false},
+    {...pago,id:'6',decision:'registrado',registrable:false},
+    {...pago,id:'7',decision:'ignorado'},
+    {...pago,id:'8',decision:'ignorado',registrable:false,revisionPendiente:true,fecha:'2026-01-01T00:00:00Z'},
+  ];
+  await guardar(filas);
+  for (const id of ['1','2']) await e.guardarDatoLocal(usuario.id,'mp:borrador:'+id,{descripcion:'prueba'});
+  const limites = {pendiente:2, registrado:2, ignorado:2};
+  for (let i=0;i<2;i++) {
+    const vista = await e.cargarVistaMp(limites);
+    assert.deepEqual({...vista.conteos},{pendiente:4, registrado:1, ignorado:1});
+    assert.deepEqual(Array.from(vista.operaciones,op=>op.id),['2','3','7','6']);
+    assert.deepEqual(Object.keys(vista.borradores),['2']);
+    e.base.exec("UPDATE integraciones_locales SET datos=json_remove(datos,'$.ignorados') WHERE clave='mp:conteos'");
+  }
+  const conMarcas = await e.cargarVistaMp(limites,['1','2','4','inexistente']);
+  assert.deepEqual(Array.from(conMarcas.desplazadas,op=>op.id),['1']);
+  assert.deepEqual(Object.keys(conMarcas.borradores).sort(),['1','2']);
+  const mas = await e.cargarVistaMp({...limites,pendiente:4});
+  assert.deepEqual(Array.from(mas.operaciones,op=>op.id),['2','3','1','8','7','6']);
+  e.base.prepare("UPDATE integraciones_locales SET datos=? WHERE clave='mp:operaciones' AND usuario_id=?").run(JSON.stringify(filas),usuario.id);
+  const anterior = await e.cargarVistaMp(limites);
+  assert.deepEqual({...anterior.conteos},{pendiente:4, registrado:1, ignorado:1});
+  assert.equal(anterior.operaciones.length,6);
+});

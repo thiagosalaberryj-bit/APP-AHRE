@@ -17,7 +17,7 @@ export async function guardarAjustesAvisos(datos: AjustesAvisos) {
     await guardarDato(c, usuario.id, 'avisos:ajustes', datos);
     await c.runAsync("DELETE FROM integraciones_outbox WHERE usuario_id=? AND ruta='/notificaciones/preferencias'", [usuario.id]);
     await encolarIntegracion(c, usuario.id, '/notificaciones/preferencias', { ...datos });
-  }); avisarIntegraciones();
+  }); avisarIntegraciones('lectura');
 }
 export async function consultarAvisos(filtro: 'todas' | 'pendientes' | 'no_vistas', limite = 10) {
   const { usuario } = await obtenerSesionActual(); if (!usuario) return { avisos: [] as Aviso[], total: 0, noVistas: 0 };
@@ -39,7 +39,7 @@ export async function marcarTodosAvisosVistos(){
   await c.runAsync('UPDATE avisos_locales SET vista=1 WHERE usuario_id=? AND vista=0 AND fecha<=?',[usuario.id,hasta]);
   await guardarDato(c,usuario.id,'avisos:remotas-no-vistas',0);
   await encolarIntegracion(c,usuario.id,'/notificaciones/vistas',{hasta});
- });avisarIntegraciones();
+ });avisarIntegraciones('lectura');
 }
 
 export async function marcarAvisoVisto(id: string) {
@@ -52,7 +52,7 @@ export async function marcarAvisoVisto(id: string) {
     await c.runAsync('UPDATE avisos_locales SET vista=1 WHERE usuario_id=? AND id=?', [usuario.id, id]);
     await guardarDato(c, usuario.id, 'avisos:visto:' + id, fila?.fecha || new Date().toISOString());
     if (fila?.remota || /^[a-f0-9]{64}$/.test(id)) await encolarIntegracion(c, usuario.id, '/notificaciones/vistas', { ids: [id] });
-  }); avisarIntegraciones();
+  }); avisarIntegraciones('lectura');
 }
 export async function guardarAvisoLocal(aviso: Aviso) {
   const { usuario } = await obtenerSesionActual(); if (!usuario) return;
@@ -77,7 +77,7 @@ export async function cargarPaginaAvisos(filtro:'todas'|'pendientes'|'no_vistas'
    .sort((a,b)=>a.fecha+a.id<b.fecha+b.id?1:a.fecha+a.id>b.fecha+b.id?-1:0);
   const avisos=combinados.slice(0,10),ultimo=avisos.at(-1);
   return {avisos,siguiente:ultimo?(combinados.length>10||pagina.siguiente||locales.siguiente?ultimo.fecha+ultimo.id:null):pagina.siguiente};
- }catch(error){if(!(error instanceof ErrorRemoto)||error.estado!==0)throw error;}
+ }catch(error){if(!(error instanceof ErrorRemoto)||!error.temporal)throw error;}
  return paginaLocal(usuario.id,filtro,antes);
 }
 

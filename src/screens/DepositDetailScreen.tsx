@@ -34,7 +34,7 @@ import { formatearEntradaMonto } from '../utils/moneyInput';
 import PanelRecurrencias from '../components/RecurrencePanel';
 import type { NombreIcono } from '../constants/movimientos';
 import { observarIntegraciones } from '../integrations/integrationStore';
-import { consultarResumenMp, desvincularMercadoPago, cargarMercadoPago, iniciarVinculacion } from '../mercadoPago/mercadoPagoService';
+import { consultarResumenMp, desvincularMercadoPago, cargarEstadoMp, iniciarVinculacion } from '../mercadoPago/mercadoPagoService';
 import { useContext, useCallback, useEffect, useMemo, useRef, useState, SetStateAction } from 'react';
 import { AccessibilityInfo, Animated, Easing, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -289,7 +289,7 @@ export default function PantallaDetalleDeposito({ navigation: navegacion, route:
     let activa=true;
     establecerEnfocada(true);
     cargarDetalle();
-    const comprobarConexion=()=>{void cargarMercadoPago().then(({estado})=>{
+    const comprobarConexion=()=>{void cargarEstadoMp().then(estado=>{
       if(!activa)return;
       establecerTieneDepositoVinculadoMp(!!estado.vinculacion);
       establecerRequiereAutorizacionMp(estado.vinculacion?.deposito_id===depositoId&&!!estado.vinculacion?.error);
@@ -860,7 +860,7 @@ export default function PantallaDetalleDeposito({ navigation: navegacion, route:
               <Pressable android_ripple={RETROALIMENTACION_PULSACION} accessibilityRole="button" disabled={guardandoConexionMp} style={({pressed})=>[estilos.opcionModal,pressed&&estilos.opcionPresionada]} onPress={conRespuestaVisual(()=>{
                 if(operacionDepositoEnCurso.current)return;
                 operacionDepositoEnCurso.current=true;establecerGuardandoConexionMp(true);
-                void cargarMercadoPago().then(async({estado})=>{
+                void cargarEstadoMp().then(async estado=>{
                   if(!estado.vinculacion||estado.vinculacion.deposito_id!==depositoId)return;
                   const respuesta=await iniciarVinculacion(depositoId!,estado.vinculacion.meses,true);
                   await Linking.openURL(respuesta.url);

@@ -1,3 +1,4 @@
+import { aplicarOperacionesMp, descargarOperacionesMp } from '../mercadoPago/operationChanges';
 import {obtenerRevisionLectura} from '../notifications/notificationService';
 import {iniciarActividadReinicio} from '../development/testResetState';
 import { obtenerSesionActual } from '../authentication/sessionService';
@@ -10,34 +11,53 @@ import { consultaMpEnCurso, resultadoPendienteMp, resultadoVisibleMp, type Estad
 import type { AjustesAvisos, Aviso } from '../notifications/types';
 
 let enCurso: Promise<void> | null = null;
-let soloCancelacionesEnCurso = false;
+let alcanceEnCurso: 'cancelaciones'|'envios'|'completa' = 'completa';
+let esperandoFinanzas = false;
+export const hayDecisionesDiferidas = () => esperandoFinanzas;
+
 export function sincronizarIntegraciones(soloCancelaciones = false, pedirAutomatica = true): Promise<void> {
-  if (enCurso) {
-    return !soloCancelaciones && soloCancelacionesEnCurso
-      ? enCurso.then(() => sincronizarIntegraciones(false, pedirAutomatica)) : enCurso;
+  return iniciar(soloCancelaciones?'cancelaciones':'completa',pedirAutomatica);
+}
+export function enviarPendientesIntegraciones(): Promise<void> {
+  // Una escritura durante una descarga puede haber quedado fuera de la lectura inicial.
+  return iniciar('envios',false);
+}
+// Un aviso posterior al inicio de una descarga exige una lectura más reciente.
+export async function sincronizarProgresoMp(){
+  if(enCurso)await enCurso.catch(()=>{});
+  await sincronizarIntegraciones(false,false);
+}
+function iniciar(alcance:typeof alcanceEnCurso,pedirAutomatica:boolean):Promise<void>{
+  if(enCurso){
+    if(alcance==='envios'||(alcance==='completa'&&alcanceEnCurso!=='completa')){
+      return enCurso.then(()=>iniciar(alcance,pedirAutomatica));
+    }
+    return enCurso;
   }
   const terminar=iniciarActividadReinicio();if(!terminar)return Promise.resolve();
-  soloCancelacionesEnCurso = soloCancelaciones;
-  enCurso = ejecutarSincronizacion(soloCancelaciones, pedirAutomatica).finally(() => { enCurso = null; terminar(); });
+  alcanceEnCurso=alcance;
+  enCurso=ejecutarSincronizacion(alcance,pedirAutomatica).finally(()=>{enCurso=null;terminar();});
   return enCurso;
 }
-async function ejecutarSincronizacion(soloCancelaciones: boolean, pedirAutomatica: boolean) {
+async function ejecutarSincronizacion(alcance:typeof alcanceEnCurso,pedirAutomatica:boolean) {
+    const soloCancelaciones=alcance==='cancelaciones';
     const { usuario } = await obtenerSesionActual(); if (!usuario) return;
     const remota = await obtenerSesionRemota(usuario.id); if (!remota) return;
     const vigente = async () => (await obtenerSesionActual()).usuario?.id === usuario.id;
     const pendientes = await ejecutarLecturaConConexion(c => c.getAllAsync<{ id: string; ruta: string; datos: string; prioridad: number }>('SELECT * FROM integraciones_outbox WHERE usuario_id=? ORDER BY prioridad,secuencia', [usuario.id]));
+    if(!soloCancelaciones)esperandoFinanzas=false;
     for (const fila of pendientes) {
       if (!await vigente()) return;
       if (soloCancelaciones && fila.prioridad !== 0) continue;
       if (fila.ruta === '/mercado-pago/decisiones') {
         const financiero = await ejecutarLecturaConConexion(c => c.getFirstAsync('SELECT secuencia FROM sync_outbox WHERE usuario_id=? LIMIT 1', [usuario.id]));
-        if (financiero) break;
+        if (financiero) {esperandoFinanzas=true;break;}
       }
       await solicitarRemoto(fila.ruta, JSON.parse(fila.datos), remota.token);
       if (!await vigente()) return;
       await ejecutarTransaccion(c => c.runAsync('DELETE FROM integraciones_outbox WHERE usuario_id=? AND id=?', [usuario.id, fila.id]));
     }
-    if (soloCancelaciones) return;
+    if (alcance!=='completa') return;
     let estado = await solicitarRemoto<EstadoMp>('/mercado-pago', undefined, remota.token);
     if (estado.identificacionDisponible) {
       await solicitarRemoto('/mercado-pago/identificar', {}, remota.token);
@@ -54,45 +74,29 @@ async function ejecutarSincronizacion(soloCancelaciones: boolean, pedirAutomatic
         const anterior = await leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL, c);
         const cambioVinculacion = anterior.vinculacion?.version !== estado.vinculacion?.version;
         if (!cambioVinculacion && !consultaMpEnCurso(estado.trabajo)) return false;
-        if (cambioVinculacion) await guardarDato(c, usuario.id, 'mp:operaciones', []);
+        if (cambioVinculacion) {
+          await guardarDato(c, usuario.id, 'mp:operaciones', []);
+          await guardarDato(c, usuario.id, 'mp:cursor', null);
+        }
         await guardarDato(c, usuario.id, 'mp:estado', estado);
         return true;
       });
       if (avanceDisponible) avisarIntegraciones();
     }
-    let operaciones: OperacionMp[] = [];
-    if (estado.vinculacion) {
-      let desde: string | null = '';
-      do {
-        const pagina: { operaciones: OperacionMp[]; siguiente: string | null } = await solicitarRemoto('/mercado-pago/operaciones?desde=' + encodeURIComponent(desde || ''), undefined, remota.token);
-        if (!Array.isArray(pagina.operaciones) || pagina.siguiente === desde) throw new Error('La página de Mercado Pago no es válida.');
-        operaciones.push(...pagina.operaciones); desde = pagina.siguiente;
-      } while (desde);
-      if (estado.trabajo?.settlement && estado.trabajo.estado !== 'completo' && estado.trabajo.estado !== 'cancelado') {
-        const porId = new Map(operaciones.map(op => [op.id, op]));
-        desde = '';
-        do {
-          const pagina: { operaciones: OperacionMp[]; siguiente: string | null } = await solicitarRemoto(
-            '/mercado-pago/vista-previa?trabajo=' + encodeURIComponent(estado.trabajo.id) + '&desde=' + encodeURIComponent(desde || ''),
-            undefined, remota.token);
-          if (!Array.isArray(pagina.operaciones) || pagina.siguiente === desde) throw new Error('La vista previa de Mercado Pago no es válida.');
-          for (const op of pagina.operaciones) {
-            const anterior = porId.get(op.id);
-            porId.set(op.id, {...op, decision: anterior?.decision ?? op.decision, movimientoId: anterior?.movimientoId ?? null});
-          }
-          desde = pagina.siguiente;
-        } while (desde);
-        operaciones = [...porId.values()];
-      }
+    let descarga = await descargarOperacionesMp(usuario.id, remota.token, estado);
+    if (!descarga) {
+      // El worker avanzó entre páginas. Descartar el lote parcial y reintentar una vez.
+      if (!await vigente()) return;
+      estado = await solicitarRemoto<EstadoMp>('/mercado-pago', undefined, remota.token);
+      descarga = await descargarOperacionesMp(usuario.id, remota.token, estado);
+      if (!descarga) throw new Error('Mercado Pago sigue actualizando los resultados. Volvé a intentar.');
     }
+    const lote = descarga;
     if (!await vigente()) return;
     await ejecutarTransaccion(async c => {
       if (await c.getFirstAsync("SELECT id FROM integraciones_outbox WHERE usuario_id=? AND ruta='/mercado-pago/desvincular'", [usuario.id])) return;
       await guardarDato(c, usuario.id, 'mp:estado', estado);
-      const previas = await leerDato<OperacionMp[]>(usuario.id, 'mp:operaciones', [], c);
-      const decisiones = await c.getAllAsync<{ datos: string }>("SELECT datos FROM integraciones_outbox WHERE usuario_id=? AND ruta='/mercado-pago/decisiones'", [usuario.id]);
-      const protegidas = new Set(decisiones.map(f => (JSON.parse(f.datos) as { pagoId: string }).pagoId));
-      await guardarDato(c, usuario.id, 'mp:operaciones', operaciones.map(op => protegidas.has(op.id) ? previas.find(f => f.id === op.id) || op : op));
+      await aplicarOperacionesMp(c, usuario.id, lote);
     });
     // Solo la página reciente. Las anteriores se solicitan desde el historial.
     let antes: string | null = '';

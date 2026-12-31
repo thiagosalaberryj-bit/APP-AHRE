@@ -3,7 +3,7 @@ import { ejecutarLecturaConConexion } from '../database/connectionQueue';
 import { ejecutarTransaccion } from '../database/transactions';
 import { avisarIntegraciones, leerDato } from '../integrations/integrationStore';
 import { ESTADO_MP_INICIAL } from '../mercadoPago/mercadoPagoService';
-import { resultadoPendienteMp, type OperacionMp } from '../mercadoPago/types';
+import { leerConteosMp } from '../mercadoPago/operationStore';
 import { cargarAjustesAvisos,guardarAjustesAvisos } from './notificationService';
 import type { AjustesAvisos } from './types';
 import { avisoLocalResuelto, planificarRecordatorios, type DatosRecordatorios } from './reminderPlanner';
@@ -37,7 +37,7 @@ async function ejecutarReconciliacion(forzarProgramacion:boolean) {
       JOIN personas otra ON otra.id=CASE WHEN propia.id=d.deudor_id THEN d.acreedor_id ELSE d.deudor_id END AND otra.usuario_id=d.usuario_id
       WHERE d.usuario_id=? AND d.estado IN('pendiente','parcial')`, [usuario.id]);
     const recurrencias = await c.getAllAsync<DatosRecordatorios['recurrencias'][number]>('SELECT r.*,d.nombre AS depositoNombre FROM recurrencias r JOIN depositos d ON d.id=r.deposito_id WHERE d.usuario_id=? AND d.activo=1 AND r.activa=1', [usuario.id]);
-    const estado = await leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL, c), operaciones = await leerDato<OperacionMp[]>(usuario.id, 'mp:operaciones', [], c);
+    const estado = await leerDato(usuario.id, 'mp:estado', ESTADO_MP_INICIAL, c);
     const datosSociales = await c.getFirstAsync<{ datos: string }>("SELECT datos FROM datos_sociales_online WHERE usuario_id=? AND clave='operaciones'", [usuario.id]);
     const personales = datosSociales ? JSON.parse(datosSociales.datos) as OperacionPersonal[] : [];
     const incorporadas = new Set((await c.getAllAsync<{ clave: string }>('SELECT clave FROM incorporaciones_sociales_locales WHERE usuario_id=?', [usuario.id])).map(f => f.clave));
@@ -53,7 +53,7 @@ async function ejecutarReconciliacion(forzarProgramacion:boolean) {
     const deudasCompletas:DatosRecordatorios['deudas'] = deudas.filter(d => d.pendiente>0&&!acuerdos.some(a => a.estado === 'aceptada' && (a.origenLocalId === d.id || a.id === d.id)));
     for (const a of acuerdos) if (a.estado === 'aceptada' && a.pendiente > 0) deudasCompletas.push({ id: a.id, tipo: a.esDeudor ? 'debo' : 'me_deben',persona:a.otraPersonaNombre||deudas.find(d=>d.id===a.origenLocalId)?.persona||'esta persona',pendiente:a.pendiente,origenLocalId:a.origenLocalId??undefined });
     const activo = await c.getFirstAsync<{ notificaciones_activas: number }>('SELECT notificaciones_activas FROM preferencias WHERE usuario_id=?', [usuario.id]);
-    return { activa: !!activo?.notificaciones_activas, datos: { registros: registros.map(f => f.fecha), deudas: deudasCompletas, recurrencias, mercadoPago: estado.vinculacion ? { pendientes: operaciones.filter(resultadoPendienteMp).length, depositoId: estado.vinculacion.deposito_id } : null, salas: [...salas].map(([id, pendientes]) => ({ id, nombre:nombresSalas.get(id)||'Sala compartida', pendientes })) } satisfies DatosRecordatorios };
+    return { activa: !!activo?.notificaciones_activas, datos: { registros: registros.map(f => f.fecha), deudas: deudasCompletas, recurrencias, mercadoPago: estado.vinculacion ? { pendientes: (await leerConteosMp(usuario.id, c)).pendientes, depositoId: estado.vinculacion.deposito_id } : null, salas: [...salas].map(([id, pendientes]) => ({ id, nombre:nombresSalas.get(id)||'Sala compartida', pendientes })) } satisfies DatosRecordatorios };
   });
   const anteriores = await ejecutarLecturaConConexion(c => c.getAllAsync<{ clave: string; fecha: string; datos: string; nativo: string | null }>('SELECT * FROM programaciones_avisos WHERE usuario_id=?', [usuario.id]));
   let historialCambiado = false;
@@ -103,5 +103,5 @@ async function ejecutarReconciliacion(forzarProgramacion:boolean) {
     const nativo = permitida ? await programarAviso(aviso, usuario.id) : null;
     await ejecutarTransaccion(c => c.runAsync('INSERT INTO programaciones_avisos(usuario_id,clave,fecha,datos,nativo) VALUES(?,?,?,?,?) ON CONFLICT(usuario_id,clave) DO UPDATE SET fecha=excluded.fecha,datos=excluded.datos,nativo=excluded.nativo', [usuario.id, aviso.clave, aviso.fecha, JSON.stringify(aviso), nativo]));
   }
-  if (historialCambiado) avisarIntegraciones();
+  if (historialCambiado) avisarIntegraciones('historial');
 }

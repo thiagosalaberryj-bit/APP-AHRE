@@ -14,9 +14,12 @@ test('activar avisos usa el permiso actual, abre Ajustes al estar bloqueado y no
   'expo-notifications':{setNotificationHandler:()=>{},AndroidImportance:{DEFAULT:3},AndroidNotificationVisibility:{PRIVATE:0},setNotificationChannelAsync:async()=>{},getPermissionsAsync:async()=>({granted,canAskAgain}),requestPermissionsAsync:async()=>{solicitudes++;granted=true;}},
  });
  const a=cargar<typeof import('../src/notifications/nativeAdapter.ts')>('src/notifications/nativeAdapter.ts');
+ let eventos=0;
+ const dejar=a.observarPermisoConcedido(()=>eventos++);
  assert.equal(await a.consultarPermisoAvisos(),'Desactivadas en Ajustes');await a.activarAvisosTelefono();assert.equal(ajustes,1);assert.equal(solicitudes,0);
  canAskAgain=true;await a.activarAvisosTelefono();assert.equal(solicitudes,1);assert.equal(await a.consultarPermisoAvisos(),'Permitidas');
  await a.activarAvisosTelefono();assert.equal(solicitudes,1);assert.equal(ajustes,1);
+ assert.equal(eventos,1);dejar();
  granted=false;plataforma.Version=32;await a.activarAvisosTelefono();assert.equal(ajustes,2);assert.equal(solicitudes,1);
 });
 
