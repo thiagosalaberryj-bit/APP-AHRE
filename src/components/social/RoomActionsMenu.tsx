@@ -2,7 +2,7 @@ import {operacionFinancieraEnCurso} from '../../social/financialOperation';
 import {conRespuestaVisual} from '../../utils/pressFeedback';
 import { RETROALIMENTACION_PULSACION } from '../../styles/globalStyles';
 import * as SecureStore from 'expo-secure-store';
-import {observarSocialOnline} from '../../social/socialService';
+import {observarInvitacionGlobal,serializarInvitacion} from '../../social/online/invitationLink';
 import {URL_SERVIDOR} from '../../sync/remote';
 import {useState,useEffect} from 'react';
 import {Modal,Pressable,Text} from 'react-native';
@@ -17,7 +17,21 @@ import UnirseSala from './JoinRoomModal';
 export default function OpcionesSalas({abrirRegistro,abrirSala,...aspecto}:AspectoSocial&Pick<AccionesSociales,'abrirRegistro'|'abrirSala'>){
   const [abierto,abrir]=useState<'opciones'|'unirse'|null>(null);
   const [enlaceInicial,cambiarEnlaceInicial]=useState('');
-  useEffect(()=>{let activo=true;const revisar=()=>{void SecureStore.getItemAsync('ahre.invitacion.pendiente').then(async valor=>{if(!valor||!activo)return;const datos=JSON.parse(valor);if(datos.global){cambiarEnlaceInicial(new URL(URL_SERVIDOR).origin+'/invitacion/#sala='+datos.token);abrir('unirse');await SecureStore.deleteItemAsync('ahre.invitacion.pendiente');}}).catch(()=>{});};revisar();const dejar=observarSocialOnline(revisar);return()=>{activo=false;dejar();};},[]);
+  useEffect(()=>{
+    let activo=true;
+    const revisar=()=>{void serializarInvitacion(async()=>{
+      const valor=await SecureStore.getItemAsync('ahre.invitacion.pendiente');
+      if(!valor||!activo)return;
+      const datos=JSON.parse(valor);
+      if(!datos.global)return;
+      cambiarEnlaceInicial(new URL(URL_SERVIDOR).origin+'/invitacion/#sala='+datos.token);
+      abrir('unirse');
+      await SecureStore.deleteItemAsync('ahre.invitacion.pendiente');
+    }).catch(()=>{});};
+    revisar();
+    const dejar=observarInvitacionGlobal(revisar);
+    return()=>{activo=false;dejar();};
+  },[]);
   const social=useDatosSociales(),estilos=crearEstilosPanel(aspecto.tema);
   const limite=social.salas.filter(s=>s.administrador&&s.estado==='abierta').length>=LIMITE_SALAS_ACTIVAS;
   const disponibles=Math.max(0,LIMITE_SALAS_ACTIVAS-social.salas.filter(s=>s.administrador&&s.estado==='abierta').length);

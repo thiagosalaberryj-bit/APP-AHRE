@@ -51,9 +51,16 @@ export default function PersonasOnline({sala,alCrearPersona,personaId,alAbrirPer
   const [texto,cambiarTexto]=useState(''),[nombre,cambiarNombre]=useState(''),[apellido,cambiarApellido]=useState(''),[apodo,cambiarApodo]=useState('');
   const [confirmarQuitar,cambiarConfirmarQuitar]=useState(false),[simulando,abrirSimulacion]=useState(false);
   const [ocupado,cambiarOcupado]=useState(false),[error,cambiarError]=useErrorNotificado(''),bloqueo=useRef(false);
-  const ejecutar=async(accion:()=>Promise<unknown>)=>{
+  const ejecutar=async(accion:()=>Promise<unknown>,modo:'completa'|'solicitud'='completa')=>{
     if(bloqueo.current)return false;const liberar=iniciarOperacionFinanciera();if(!liberar)return false;bloqueo.current=true;finalizacion.iniciar();cambiarOcupado(true);cambiarError('');
-    try{await accion();await sincronizarSocialOnline();await social.recargar();if(!await finalizacion.confirmar())return false;mostrarAviso('Cambios guardados.',{tipo:'exito'});return true;}
+    try{
+      await accion();
+      if(modo==='completa')await sincronizarSocialOnline();
+      await social.recargar();
+      if(!await finalizacion.confirmar({sinEsperaMinima:modo==='solicitud'}))return false;
+      mostrarAviso('Cambios guardados.',{tipo:'exito'});
+      return true;
+    }
     catch(e){cambiarError(mensajeErrorSocial(e,'No se pudo completar.'));return false;}
     finally{liberar();bloqueo.current=false;cambiarOcupado(false);}
   };
@@ -124,7 +131,10 @@ export default function PersonasOnline({sala,alCrearPersona,personaId,alAbrirPer
       })}
       {!solicitudes.length?<View style={[aspecto.estilosGlobales.tarjeta,historial.tarjeta]}><View style={historial.estado}><Ionicons name="mail-open-outline" size={24} color={aspecto.tema.foco}/><Text style={aspecto.estilosGlobales.etiqueta}>Sin solicitudes</Text></View></View>:null}
       {admin&&abierta?<View style={[aspecto.estilosGlobales.tarjeta,historial.tarjeta]}><Text style={aspecto.estilosGlobales.encabezadoSeccion}>Permisos del integrante</Text><View style={estilos.filaCampos}><View style={estilos.columnaCampo}><BotonSocial secundario texto={detalle.editores?.includes(persona)?'Quitar permiso':'Permitir editar'} deshabilitado={ocupado} alPresionar={()=>{if(bloqueo.current)return; cambiarBotonActivo("boton-3");return (()=>ejecutar(()=>cambiarPermisoGastos(sala.id,persona,!detalle.editores?.includes(persona))))();}} {...aspecto} cargando={ocupado&&botonActivo==="boton-3"} completado={finalizacion.completado&&botonActivo==="boton-3"}/></View><View style={estilos.columnaCampo}><BotonSocial peligro texto="Quitar" deshabilitado={ocupado} alPresionar={()=>{if(bloqueo.current)return; cambiarBotonActivo("boton-4");return (()=>cambiarConfirmarQuitar(true))();}} {...aspecto} cargando={ocupado&&botonActivo==="boton-4"} completado={finalizacion.completado&&botonActivo==="boton-4"}/></View></View></View>:null}
-      {!admin&&abierta&&persona===detalle.personaPropiaId?<View style={[aspecto.estilosGlobales.tarjeta,historial.tarjeta]}><Text style={aspecto.estilosGlobales.encabezadoSeccion}>Nueva solicitud</Text><Text style={aspecto.estilosGlobales.textoSecundario}>Contale al administrador qué necesitás cambiar.</Text><Campo etiqueta="Solicitud de cambio" ejemplo="Describí el cambio que necesitás" valor={texto} alCambiar={cambiarTexto} limite={500} multilinea editable={!ocupado} {...aspecto}/><BotonSocial texto="Enviar solicitud" deshabilitado={ocupado||!texto.trim()} alPresionar={()=>{if(bloqueo.current)return; cambiarBotonActivo("boton-5");return (()=>ejecutar(async()=>{await guardarSolicitudOnline(sala.id,texto);cambiarTexto('');}))();}} {...aspecto} cargando={ocupado&&botonActivo==="boton-5"} completado={finalizacion.completado&&botonActivo==="boton-5"}/></View>:null}
+      {!admin&&abierta&&persona===detalle.personaPropiaId?<View style={[aspecto.estilosGlobales.tarjeta,historial.tarjeta]}><Text style={aspecto.estilosGlobales.encabezadoSeccion}>Nueva solicitud</Text><Text style={aspecto.estilosGlobales.textoSecundario}>Contale al administrador qué necesitás cambiar.</Text><Campo etiqueta="Solicitud de cambio" ejemplo="Describí el cambio que necesitás" valor={texto} alCambiar={cambiarTexto} limite={500} multilinea editable={!ocupado} {...aspecto}/><BotonSocial texto="Enviar solicitud" deshabilitado={ocupado||!texto.trim()} alPresionar={()=>{if(bloqueo.current)return; cambiarBotonActivo("boton-5");return (()=>ejecutar(async()=>{const solicitud=await guardarSolicitudOnline(sala.id,texto);
+        cambiarTexto('');
+        await solicitud.confirmacion;
+      },'solicitud'))();}} {...aspecto} cargando={ocupado&&botonActivo==="boton-5"} completado={finalizacion.completado&&botonActivo==="boton-5"}/></View>:null}
     </View>:null}
     {ingreso?<Dialogo {...aspecto} titulo={ingreso.nombre} descripcion="Revisar solicitud de ingreso" icono="person-add-outline" ocupado={ocupado} alCerrar={()=>elegirAdmision(null)}>
       <SelectorSegmentado tema={aspecto.tema} opciones={[{id:'nueva',nombre:'Nueva persona'},{id:'agenda',nombre:'Seleccionar persona'}]} valor={modo} alSeleccionar={cambiarModo} etiqueta="Identidad del invitado"/>

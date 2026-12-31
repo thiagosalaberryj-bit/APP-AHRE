@@ -1,3 +1,20 @@
+const oyentes = new Set<()=>void>();
+export function observarInvitacionGlobal(oyente:()=>void){
+  oyentes.add(oyente);
+  return ()=>{oyentes.delete(oyente);};
+}
+export function avisarInvitacionGlobal(){
+  for(const oyente of oyentes)oyente();
+}
+
+// El menú y el controlador acceden a la misma clave de almacenamiento seguro.
+let anterior=Promise.resolve();
+export function serializarInvitacion(tarea:()=>Promise<void>){
+  const siguiente=anterior.then(tarea);
+  anterior=siguiente.catch(()=>{});
+  return siguiente;
+}
+
 export function leerEnlaceInvitacion(texto:string,origen:string){
   try{
     const url=new URL(texto.trim());

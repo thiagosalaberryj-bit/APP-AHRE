@@ -5,9 +5,59 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {join} from 'node:path';
 import type {Server} from 'node:http';
 import {preparar} from './helpers/localDatabase.ts';
+import {crearCargadorComponentes} from './helpers/componentInterface.ts';
 import type {DeudaOnline,OperacionPersonal,VinculoOnline} from '../src/social/online/types.ts';
 
 const origen=process.env.AHRE_SERVER_SOURCE,disponible=!!origen&&process.env.AHRE_MYSQL_TEST==='1';
+
+test('online: un aviso omitido con el socket abierto se recupera por el latido y se confirma tras persistir la sala',{skip:!disponible,timeout:45000},async t=>{
+  const e=await escenario(t),canal='sala:'+e.sala.id,id=e.juan.usuario.id;
+  await e.juan.recuperarEventosSociales(true);
+  const cursor=async()=>(await e.juan.leerDatosOnline<Record<string,number>>(id,'cursores-eventos',{}))[canal];
+  const desde=await cursor();
+  const {cargar}=crearCargadorComponentes(process.cwd(),{'./remote':e.juan});
+  const {crearTransporte}=cargar<typeof import('../src/sync/realtime.ts')>('src/sync/realtime.ts');
+  const {WebSocket:Socket}=e.cargar('ws') as {WebSocket:typeof WebSocket};
+  const confirmados:number[]=[];
+  let omitido=0,recordatorios=0,aperturas=0;
+  const gestor=crearTransporte(undefined,ticket=>{
+    const ws=new Socket(e.url.replace('http:','ws:')+'/social/ws',['ahre.social.v1','ticket.'+ticket]);
+    aperturas++;
+    const enviar=ws.send.bind(ws);
+    ws.send=datos=>{
+      const mensaje=JSON.parse(String(datos));
+      if('confirmado' in mensaje)confirmados.push(mensaje.confirmado);
+      enviar(datos);
+    };
+    let recibir:WebSocket['onmessage']=null;
+    ws.addEventListener('message',evento=>{
+      const novedad=JSON.parse(String(evento.data));
+      if(novedad.tipo==='solicitud_creada'){omitido=novedad.id;return;}
+      if(novedad.tipo==='recuperar'&&novedad.hasta===undefined)recordatorios++;
+      recibir?.call(ws,evento);
+    });
+    Object.defineProperty(ws,'onmessage',{set:fn=>{recibir=fn;}});
+    return ws;
+  });
+  async function esperar(condicion:()=>boolean){
+    const limite=Date.now()+32000;
+    while(!condicion()&&Date.now()<limite)await new Promise(r=>setTimeout(r,25));
+    assert.ok(condicion(),'Faltó la entrega o la confirmación del cursor');
+  }
+  gestor.activar(id);
+  const dejar=gestor.seguir({usuarioId:id,canal,cursor:desde,aplicar:()=>e.juan.recuperarCanalSocial(id,canal)});
+  try{
+    await esperar(()=>confirmados.includes(desde));
+    const solicitud=await e.sofi.guardarSolicitudOnline(e.sala.id,'Prueba de aviso omitido');
+    await e.sofi.sincronizarSocialOnline();
+    await esperar(()=>omitido>desde);
+    assert.equal(await cursor(),desde);
+    await esperar(()=>confirmados.includes(omitido));
+    assert.equal(aperturas,1);assert.ok(recordatorios>0);
+    assert.equal(await cursor(),omitido);
+    assert.equal((await e.juan.obtenerSalaOnline(e.sala.id)).solicitudes.filter(s=>s.id===solicitud.id).length,1);
+  }finally{dejar();}
+});
 
 test('cierre espera las finanzas de todas las cuentas, confirma una vez y conserva gastos locales pendientes del otro participante',{skip:!disponible},async t=>{
  const e=await escenario(t);
@@ -165,7 +215,7 @@ test('la ampliación social agrega la huella sin borrar avisos anteriores y cons
   await e.juan.solicitarSocial('/solicitudes/'+aviso+'/decidir',{idOperacion:randomUUID(),decision:'resuelta'});
   assert.equal((await e.db.get('SELECT estado FROM solicitudes_online WHERE id=?',[aviso]))!.estado,'resuelta');
 });
-async function escenario(t:import('node:test').TestContext,compartirSala=true){
+async function escenario(t:import('node:test').TestContext,compartirSala=true,red:typeof fetch=fetch){
   const cargar=createRequire(join(origen!,'backend/package.json'));
   const mysql=cargar('mysql2/promise') as {createConnection:(config:object)=>Promise<{query:(sql:string)=>Promise<unknown>;end:()=>Promise<void>}>};
   const {prepararAplicacion}=cargar('./dist/app.js') as {prepararAplicacion:(config:object)=>Promise<{app:unknown;db:{get:(sql:string,p?:unknown[])=>Promise<Record<string,string|number|null>|undefined>;run:(sql:string,p?:unknown[])=>Promise<unknown>;close:()=>Promise<void>}}>};
@@ -178,7 +228,7 @@ async function escenario(t:import('node:test').TestContext,compartirSala=true){
   t.after(async()=>{(servidor as Server&{cerrarSocial:()=>void}).cerrarSocial();servidor.closeAllConnections();await new Promise<void>(resolver=>servidor.close(()=>resolver()));await db.close();});
   const clientes:(Pick<Awaited<ReturnType<typeof preparar>>,'sincronizarSocialOnline'|'solicitarSocial'|'obtenerSalaOnline'|'elegirFinanciacionSala'>&{deposito:{id:string}})[]=[];
   async function cliente(nombre:string){
-    let offline=false,perder='';const transporte:typeof fetch=async(...args)=>{if(offline)throw new Error('sin conexión');const respuesta=await fetch(...args);if(perder&&String(args[0]).includes(perder)&&respuesta.ok){perder='';throw new Error('respuesta perdida');}return respuesta;};
+    let offline=false,perder='';const transporte:typeof fetch=async(...args)=>{if(offline)throw new Error('sin conexión');const respuesta=await red(...args);if(perder&&String(args[0]).includes(perder)&&respuesta.ok){perder='';throw new Error('respuesta perdida');}return respuesta;};
     const e=await preparar(t,true,{url,fetch:transporte}),correo=randomUUID()+'@example.test';
     const usuario=await e.registrarUsuario({nombre,apellido:'Prueba',correo,contrasena:'ClaveOnline123!',confirmacion:'ClaveOnline123!'});await e.crearSesion(usuario.id,false);
     const deposito=await e.depositosRepositorio.crear({usuario_id:usuario.id,nombre:'Depósito '+nombre,tipo:'efectivo',saldo_inicial:1000,icono:'cash-outline',fecha_creacion:'2020-01-01T00:00:00.000Z'});
@@ -700,4 +750,58 @@ test('reinicio online conserva deudas cerradas y pendientes, sus pagos y el sald
  assert.equal(vinculos.find(v=>v.persona_id===e.persona.id)?.cuenta_id,null);
  await assert.rejects(e.juan.solicitarSocial('/deudas/'+acuerdo+'/pagos',{idOperacion:randomUUID(),pagoId:randomUUID(),monto:1}),/desvinculada/);
  assert.deepEqual(e.juan.base.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+
+test('Mercado Pago compara 20.003 operaciones incrementales y completas entre MySQL, HTTP y SQLite',{skip:!disponible},async t=>{
+  let paginas=0,filas=0,bytes=0,anterior=false;
+  const e=await escenario(t,false,async(...args)=>{
+    const r=await fetch(...args),ruta=new URL(String(args[0])).pathname;
+    if(anterior&&ruta.endsWith('/mercado-pago')){
+      const datos=await r.json() as Record<string,unknown>;
+      delete datos.revisionMp;
+      return Response.json(datos);
+    }
+    if(ruta.endsWith('/mercado-pago/operaciones')){
+      const cuerpo=await r.clone().text();
+      paginas++;bytes+=Buffer.byteLength(cuerpo);filas+=JSON.parse(cuerpo).operaciones.length;
+    }
+    return r;
+  });
+  const {juan,db}=e,usuario=juan.usuario.id;
+  await db.run("INSERT INTO mp_vinculaciones(usuario_id,deposito_id,cuenta_id,version,activa) VALUES(?,?,'10','v1',1)",[usuario,juan.deposito.id]);
+  async function insertar(inicio:number,cantidad:number,revision:number){
+    const datos=Array.from({length:cantidad},(_,i)=>{
+      const id=String(inicio+i),fecha='2026-12-15T12:00:00.000Z';
+      return [usuario,'10',id,'v1',JSON.stringify({id,monto:12.30,moneda:'ARS',descripcion:'Pago de prueba',fecha,actualizado:fecha,
+        estado:'approved',tipo:'egreso',categoria:'compras',contraparte:null,registrable:true}),'a'.repeat(64),revision];
+    });
+    await db.run('INSERT INTO mp_operaciones(usuario_id,cuenta_id,pago_id,version,datos,huella,revision_mp) VALUES '+datos.map(()=>'(?,?,?,?,?,?,?)').join(','),datos.flat());
+  }
+  const medir=async(nombre:string,esperadas:number,total:number,bajas=0)=>{
+    paginas=filas=bytes=0;
+    await juan.sincronizarIntegraciones(false,false);
+    const {operaciones}=await juan.cargarMercadoPago();
+    t.diagnostic(JSON.stringify({nombre,paginas,filas,bytes,total:operaciones.length}));
+    assert.equal(filas,esperadas);assert.equal(paginas,Math.ceil((esperadas+bajas)/200));
+    assert.equal(operaciones.length,total);
+    assert.equal(new Set(operaciones.map(op=>op.id)).size,total);
+    return operaciones.sort((a,b)=>Number(a.id)-Number(b.id));
+  };
+  for(let i=0;i<20000;i+=500)await insertar(100000+i,500,0);
+  anterior=true;
+  await medir('Contrato anterior sin cambios',20000,20000);
+  anterior=false;
+  await medir('Inicial',20000,20000);
+  await medir('Sin cambios',0,20000);
+  await insertar(90000,3,1); // Identificadores menores que los ya descargados.
+  const incremental=await medir('Tres altas',3,20003);
+  anterior=true;
+  const completa=await medir('Contrato anterior',20003,20003);
+  assert.deepEqual(incremental,completa);
+  anterior=false;
+  await medir('Reconstrucción',20003,20003);
+  await db.run("UPDATE mp_operaciones SET revision_mp=2,estado=IF(pago_id='100200','descartado','ignorado') WHERE usuario_id=? AND pago_id BETWEEN '100000' AND '100200'",[usuario]);
+  const paginaDos=await medir('200 ediciones y una baja',200,20002,1);
+  anterior=true;
+  assert.deepEqual(paginaDos,await medir('Comparación final',20002,20002));
 });

@@ -16,6 +16,17 @@ function preparar(t:any){
  return {accion,avanzar,completado:()=>completado,cerrar:()=>cerrar()};
 }
 
+test('la solicitud de sala muestra Listo al confirmarse y conserva el segundo de respuesta visual',async t=>{
+ const e=preparar(t);e.accion.iniciar();
+ await e.avanzar(520);
+ assert.equal(e.completado(),false);
+ let cerrado=false;
+ const fin=e.accion.confirmar({sinEsperaMinima:true}).then(ok=>{cerrado=ok;});
+ assert.equal(e.completado(),true);
+ await e.avanzar(999);assert.equal(cerrado,false);
+ await e.avanzar(1);await fin;assert.equal(cerrado,true);
+});
+
 test('una escritura local muestra dos segundos de carga y uno de Listo antes de cerrar',async t=>{
  const e=preparar(t);e.accion.iniciar();let cerrado=false;
  const terminar=e.accion.confirmar().then(ok=>{cerrado=ok;});

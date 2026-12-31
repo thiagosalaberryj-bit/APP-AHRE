@@ -2,7 +2,7 @@ import {iniciarActividadReinicio,reinicioEnCurso} from '../../development/testRe
 import * as Crypto from 'expo-crypto';
 import {esRecursoDemo,esRutaDemo,usuarioDemoActual,comandoDemo,accionDemo,seleccionarFinanzasDemo,incorporarDemo,leerSalaDemo,finanzasDemo,prepararOperacionesDemo,publicarSalaDemo,solicitarIngresoDemo} from '../../development/socialDemoService';
 import {obtenerSesionActual} from '../../authentication/sessionService';
-import {obtenerSesionRemota,solicitarRemoto,URL_SERVIDOR} from '../../sync/remote';
+import {ErrorRemoto,obtenerSesionRemota,solicitarRemoto,URL_SERVIDOR} from '../../sync/remote';
 import {consultarAutorizacion} from '../../sync/deviceAuthorization';
 import {sincronizarCuenta} from '../../sync/syncService';
 import {ejecutarLecturaConConexion} from '../../database/connectionQueue';
@@ -11,7 +11,7 @@ import {generarIdentificador} from '../../database/identifiers';
 import {movimientosRepositorio,depositosRepositorio} from '../../database/repositories';
 import {CATEGORIAS_EGRESO} from '../../constants/movimientos';
 import {repartirGasto,exigir} from '../socialValidation';
-import {guardarCacheSala,confirmarComandoOnline,leerIdsSalasOnline,leerSalasOnline,guardarDatosOnline,leerDatosOnline,avisarSocialOnline} from './onlineStore';
+import {guardarCacheSala,confirmarComandoOnline,leerIdsSalasOnline,leerSalasOnline,guardarDatosOnline,leerDatosOnline,avisarSocialOnline,avisarPendientesSociales} from './onlineStore';
 import type {RespuestaSala,ComandoOnline,PendienteOnline,OperacionPersonal,DeudaOnline,VinculoOnline,SalaOnline} from './types';
 import type {BorradorGasto} from '../types';
 import type {GastoCompartido,ParticipanteGasto,Persona,Sala} from '../../database/types';
@@ -46,7 +46,7 @@ export async function publicarSalaOnline(id:string){
   catch(error){
     // Un rechazo transaccional confirmado permite corregir la sala local.
     // Los errores de red conservan el envío para recuperar una respuesta perdida.
-    if(error instanceof Error&&'estado' in error&&[400,403,404,409,422].includes(Number(error.estado))){
+    if(error instanceof ErrorRemoto&&!error.temporal&&[400,403,404,409,422].includes(error.estado)){
       await ejecutarTransaccion(c=>c.runAsync('DELETE FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuario.id,'publicar:'+id]));avisarSocialOnline();
     }
     throw error;
@@ -67,7 +67,7 @@ async function encolar(id:string,comando:Omit<ComandoOnline,'idOperacion'|'versi
     if(previa){exigir(JSON.stringify(JSON.parse(previa.datos))===JSON.stringify(datos),'El envío ya contiene otros datos.');return datos;}
     await c.runAsync('INSERT INTO comandos_sociales_locales(id,usuario_id,sala_id,datos,fecha_creacion) VALUES(?,?,?,?,?)',[clave,usuario.id,id,JSON.stringify(datos),new Date().toISOString()]);
     return datos;
-  });avisarSocialOnline();return resultado;
+  });avisarPendientesSociales(usuario.id);avisarSocialOnline();return resultado;
 }
 export async function prepararGastoOnline(datos:BorradorGasto){
   const actual=await obtenerSalaOnline(datos.salaId),sala=actual.sala;exigir((actual.administrador||actual.puedeEditarGastos)&&sala.estado==='abierta'&&!actual.cierrePendiente,'Esta sala es de solo lectura.');
@@ -81,11 +81,14 @@ export async function guardarGastoOnline(datos:BorradorGasto){const gasto=await 
 export async function cambiarIntegrantesOnline(id:string,ids:string[]){const actual=await obtenerSalaOnline(id);const {usuario}=await obtenerSesionActual();exigir(usuario,'Iniciá sesión.');const personas=await ejecutarLecturaConConexion(c=>c.getAllAsync<Persona>('SELECT * FROM personas WHERE usuario_id=?',[usuario.id]));const seleccionadas=[...new Set([actual.personaPropiaId,...ids.map(p=>p==='vos'?actual.personaPropiaId:p)])];await encolar(id,{tipo:'integrantes',personas:seleccionadas.map(personaId=>({id:personaId,nombre:actual.sala.participantes.find(p=>p.id===personaId)?.nombre||personas.find(p=>p.id===personaId)?.nombre||'Participante'}))});void sincronizarSocialOnline().catch(()=>{});}
 export async function cerrarSalaOnline(id:string){if(esRecursoDemo(id)||await usuarioDemoActual()){const actual=await leerSalaDemo(id);if(actual.sala.estado!=='cerrada')await comandoDemo(id,{tipo:'cerrar',idOperacion:'cerrar:'+id});return {id};}await sincronizarSocialOnline();const actual=await obtenerSalaOnline(id);if(actual.sala.estado==='cerrada')return {id};exigir(!actual.pendientes.length,'Esperá a sincronizar los cambios antes de cerrar.');await solicitarSocial('/auth/status');await encolar(id,{tipo:'cerrar'});await sincronizarSocialOnline();const resultado=await obtenerSalaOnline(id);exigir(resultado.sala.estado==='cerrada','El cierre todavía no fue confirmado. Se conserva para recuperar su resultado.');return {id};}
 let sincronizando:{usuarioId:string;promesa:Promise<void>;repetir:boolean}|null=null;
-let ultimaReconciliacion:{usuarioId:string;fecha:number}|null=null;
-export async function sincronizarSocialOnline():Promise<void>{
+export function sincronizarSocialOnline():Promise<void>{
+  return procesarColaSocial();
+}
+async function procesarColaSocial(solicitud?:{usuarioId:string;clave:string}):Promise<void>{
   if(reinicioEnCurso())return;
   if(await usuarioDemoActual()){await prepararOperacionesDemo();return;}
   const {usuario}=await obtenerSesionActual();exigir(usuario,'Iniciá sesión.');
+  if(solicitud)exigir(solicitud.usuarioId===usuario.id,'La sesión cambió durante el envío.');
   if(sincronizando){
     if(sincronizando.usuarioId===usuario.id){sincronizando.repetir=true;return sincronizando.promesa;}
     await sincronizando.promesa.catch(()=>{});return sincronizarSocialOnline();
@@ -97,14 +100,15 @@ export async function sincronizarSocialOnline():Promise<void>{
     do{
       estado.repetir=false;
       exigir((await obtenerSesionActual()).usuario?.id===estado.usuarioId,'La sesión cambió durante la sincronización social.');
-      await ejecutarSincronizacion();
+      await ejecutarSincronizacion(solicitud?.clave);
+      solicitud=undefined;
       // Un aviso o comando recibido durante la descarga necesita otra consulta:
       // esperar el envío anterior no garantiza recuperar ese cambio posterior.
     }while(estado.repetir);
   })().finally(()=>{if(sincronizando===estado)sincronizando=null;terminar();});
   return estado.promesa;
 }
-async function ejecutarSincronizacion(){
+async function ejecutarSincronizacion(claveSolicitud?:string){
   const {usuario,token}=await sesionOnline();
   // Antes de enviar comandos, consumir las bajas de acuerdos reiniciados por
   // otra cuenta y retirar comandos pendientes que ya no corresponden.
@@ -117,17 +121,38 @@ async function ejecutarSincronizacion(){
   };
   const recuperar=async(id:string)=>guardarCacheSala(usuario.id,await pedir<RespuestaSala>('/salas/'+encodeURIComponent(id)));
   const selecciones=await ejecutarLecturaConConexion(c=>c.getAllAsync<{clave:string;datos:string}>("SELECT clave,datos FROM datos_sociales_online WHERE usuario_id=? AND clave LIKE 'finanza-pendiente:%'",[usuario.id]));
-  if(selecciones.length){await confirmarDatosPrivados(usuario.id);for(const fila of selecciones){const pendiente=JSON.parse(fila.datos) as {salaId:string;datos:Record<string,unknown>;error?:string};if(pendiente.error)continue;try{await pedir('/salas/'+pendiente.salaId+'/mis-finanzas',pendiente.datos);await ejecutarTransaccion(c=>c.runAsync('DELETE FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuario.id,fila.clave]));}catch(error){if(error instanceof Error&&'estado' in error&&[400,403,409].includes(Number(error.estado))){await guardarDatosOnline(usuario.id,fila.clave,{...pendiente,error:error.message});continue;}throw error;}}}
+  if(selecciones.length){await confirmarDatosPrivados(usuario.id);for(const fila of selecciones){const pendiente=JSON.parse(fila.datos) as {salaId:string;datos:Record<string,unknown>;error?:string};if(pendiente.error)continue;try{await pedir('/salas/'+pendiente.salaId+'/mis-finanzas',pendiente.datos);await ejecutarTransaccion(c=>c.runAsync('DELETE FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuario.id,fila.clave]));}catch(error){if(error instanceof ErrorRemoto&&!error.temporal&&[400,403,409].includes(error.estado)){await guardarDatosOnline(usuario.id,fila.clave,{...pendiente,error:error.message});continue;}throw error;}}}
+  let huboComandos=false;
   while(true){
     const pendiente=await ejecutarLecturaConConexion(c=>c.getFirstAsync<PendienteOnline>('SELECT id,sala_id,datos,error FROM comandos_sociales_locales WHERE usuario_id=? AND error IS NULL AND sala_id NOT IN (SELECT sala_id FROM comandos_sociales_locales WHERE usuario_id=? AND error IS NOT NULL) ORDER BY secuencia LIMIT 1',[usuario.id,usuario.id]));if(!pendiente)break;
-    try{const respuesta=await pedir<{sala:SalaOnline}>('/salas/'+encodeURIComponent(pendiente.sala_id)+'/comandos',JSON.parse(pendiente.datos));await confirmarComandoOnline(usuario.id,pendiente,respuesta.sala);}catch(error){if(error instanceof Error&&'codigo' in error&&['finanzas_pendientes','perfil_incompleto'].includes(String(error.codigo))){await ejecutarTransaccion(c=>c.runAsync('DELETE FROM comandos_sociales_locales WHERE id=? AND usuario_id=?',[pendiente.id,usuario.id]));throw error;}if(error instanceof Error&&'estado' in error&&[400,403,404,409].includes(Number(error.estado))){await ejecutarTransaccion(c=>c.runAsync('UPDATE comandos_sociales_locales SET error=? WHERE id=? AND usuario_id=?',[error.message,pendiente.id,usuario.id]));continue;}throw error;}
+    huboComandos=true;
+    try{const respuesta=await pedir<{sala:SalaOnline}>('/salas/'+encodeURIComponent(pendiente.sala_id)+'/comandos',JSON.parse(pendiente.datos));await confirmarComandoOnline(usuario.id,pendiente,respuesta.sala);}catch(error){if(error instanceof Error&&'codigo' in error&&['finanzas_pendientes','perfil_incompleto'].includes(String(error.codigo))){await ejecutarTransaccion(c=>c.runAsync('DELETE FROM comandos_sociales_locales WHERE id=? AND usuario_id=?',[pendiente.id,usuario.id]));avisarPendientesSociales(usuario.id);throw error;}if(error instanceof ErrorRemoto&&!error.temporal&&[400,403,404,409].includes(error.estado)){await ejecutarTransaccion(c=>c.runAsync('UPDATE comandos_sociales_locales SET error=? WHERE id=? AND usuario_id=?',[error.message,pendiente.id,usuario.id]));continue;}throw error;}
   }
   const solicitudes=await ejecutarLecturaConConexion(c=>c.getAllAsync<{clave:string;datos:string}>("SELECT clave,datos FROM datos_sociales_online WHERE usuario_id=? AND clave LIKE 'solicitud-pendiente:%' ORDER BY clave",[usuario.id]));
+  // Una solicitud de texto aislada solo cambia su sala. Con otros envíos o
+  // incorporaciones pendientes mantenemos la reconciliación de toda la cuenta.
+  const soloSolicitud=claveSolicitud && !huboComandos && !selecciones.length
+    && solicitudes.length===1 && solicitudes[0].clave===claveSolicitud
+    && !await ejecutarLecturaConConexion(c=>c.getFirstAsync(
+      'SELECT 1 FROM incorporaciones_sociales_locales WHERE usuario_id=? AND confirmada=0 LIMIT 1',[usuario.id]));
   for(const fila of solicitudes){
     const pendiente=JSON.parse(fila.datos) as {salaId:string;datos:Record<string,unknown>;error?:string};
     if(pendiente.error)continue;
-    try{await pedir('/salas/'+encodeURIComponent(pendiente.salaId)+'/solicitudes',pendiente.datos);await ejecutarTransaccion(c=>c.runAsync('DELETE FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuario.id,fila.clave]));}
-    catch(error){if(error instanceof Error&&'estado' in error&&[400,403,404,409].includes(Number(error.estado))){await guardarDatosOnline(usuario.id,fila.clave,{...pendiente,error:error.message});continue;}throw error;}
+    try{
+      await pedir('/salas/'+encodeURIComponent(pendiente.salaId)+'/solicitudes',pendiente.datos);
+    }catch(error){
+      if(error instanceof ErrorRemoto&&!error.temporal&&[400,403,404,409].includes(error.estado)){
+        await guardarDatosOnline(usuario.id,fila.clave,{...pendiente,error:error.message});
+        if(!soloSolicitud)continue;
+      }
+      throw error;
+    }
+    // Si falla la lectura posterior al POST, la cola conserva el mismo ID
+    // para reintentar sin duplicar la solicitud aun sin WebSocket.
+    if(soloSolicitud)await recuperar(pendiente.salaId);
+    await ejecutarTransaccion(c=>c.runAsync('DELETE FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuario.id,fila.clave]));
+    avisarPendientesSociales(usuario.id);
+    if(soloSolicitud)return;
   }
   await guardarDatosOnline(usuario.id,'registros-pendientes',(await pedir<{operaciones:OperacionPersonal[]}>('/registros-pendientes')).operaciones.map(o=>({...o,accesoLimitado:true})));
   await guardarDatosOnline(usuario.id,'ingresos',(await pedir<{ingresos?:unknown[]}>('/ingresos')).ingresos||[]);
@@ -150,7 +175,6 @@ async function ejecutarSincronizacion(){
   await guardarDatosOnline(usuario.id,'operaciones',operaciones.map(o=>({...o,incorporada:o.incorporada||claves.has(o.clave)})));
   const incorporaciones=await ejecutarLecturaConConexion(c=>c.getAllAsync<{clave:string;movimiento_id:string}>('SELECT clave,movimiento_id FROM incorporaciones_sociales_locales WHERE usuario_id=? AND confirmada=0',[usuario.id]));
   if(incorporaciones.length){await sincronizarCuenta(usuario.id);for(const fila of incorporaciones){await pedir('/incorporaciones',{idOperacion:'incorporar:'+usuario.id+':'+fila.clave,clave:fila.clave,movimientoId:fila.movimiento_id});await ejecutarTransaccion(c=>c.runAsync('UPDATE incorporaciones_sociales_locales SET confirmada=1 WHERE usuario_id=? AND clave=?',[usuario.id,fila.clave]));}}
-  ultimaReconciliacion={usuarioId:usuario.id,fecha:Date.now()};
 }
 export async function invitarPersonaOnline(salaId:string,personaId:string){const {usuario}=await sesionOnline();await confirmarDatosPrivados(usuario.id);await sincronizarSocialOnline();const actual=await obtenerSalaOnline(salaId);exigir(actual.administrador&&!actual.pendientes.length,'Confirmá los cambios pendientes de la sala antes de invitar.');const id=personaId==='vos'?actual.personaPropiaId:personaId;const bytes=await Crypto.getRandomBytesAsync(32),token=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');return solicitarSocial<{enlace:string}>('/salas/'+encodeURIComponent(salaId)+'/invitaciones',{idOperacion:generarIdentificador(),personaId:id,token});}
 export async function aceptarInvitacionOnline(token:string,canje?:string){const {usuario}=await sesionOnline();const clave='canje:'+token.slice(0,16),previo=await leerDatosOnline<string|null>(usuario.id,clave,null),idOperacion=canje||previo||generarIdentificador();if(!previo)await guardarDatosOnline(usuario.id,clave,idOperacion);const respuesta=await solicitarSocial<{salaId:string}>('/invitaciones/aceptar',{token,idOperacion});await recuperarSalaOnline(respuesta.salaId);return respuesta;}
@@ -209,7 +233,7 @@ export async function enviarAccionSocial<T>(clave:string,ruta:string,datos:Recor
   catch(error){
     // Un rechazo confirmado permite corregir el formulario. Un fallo de red
     // conserva el envío y su identificador para recuperar un resultado incierto.
-    if(error instanceof Error&&'estado' in error&&[400,403,404,409,422].includes(Number(error.estado)))await ejecutarTransaccion(c=>c.runAsync('DELETE FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuario.id,almacen]));
+    if(error instanceof ErrorRemoto&&!error.temporal&&[400,403,404,409,422].includes(error.estado))await ejecutarTransaccion(c=>c.runAsync('DELETE FROM datos_sociales_online WHERE usuario_id=? AND clave=?',[usuario.id,almacen]));
     throw error;
   }
   if(alConfirmar)await alConfirmar(respuesta);
@@ -217,12 +241,15 @@ export async function enviarAccionSocial<T>(clave:string,ruta:string,datos:Recor
   return respuesta;
 }
 export async function guardarSolicitudOnline(salaId:string,texto:string){
-  if(esRecursoDemo(salaId)||await usuarioDemoActual()){exigir(texto.trim().length>0&&texto.length<=500,'Escribí una observación de hasta 500 caracteres.');await accionDemo('/salas/'+salaId+'/solicitudes',{texto:texto.trim()});return {id:generarIdentificador()};}
+  if(esRecursoDemo(salaId)||await usuarioDemoActual()){exigir(texto.trim().length>0&&texto.length<=500,'Escribí una observación de hasta 500 caracteres.');await accionDemo('/salas/'+salaId+'/solicitudes',{texto:texto.trim()});return {id:generarIdentificador(),confirmacion:Promise.resolve()};}
   const {usuario}=await obtenerSesionActual();exigir(usuario,'Iniciá sesión.');await obtenerSalaOnline(salaId);
   exigir(texto.trim().length>0&&texto.length<=500,'Escribí una observación de hasta 500 caracteres.');
   const id=generarIdentificador();
   await guardarDatosOnline(usuario.id,'solicitud-pendiente:'+id,{salaId,fecha:new Date().toISOString(),datos:{idOperacion:id,solicitudId:id,texto:texto.trim()}});
-  void sincronizarSocialOnline().catch(()=>{});return {id};
+  const confirmacion=procesarColaSocial({usuarioId:usuario.id,clave:'solicitud-pendiente:'+id});
+  // También hay consumidores que solo necesitan el identificador local.
+  void confirmacion.catch(()=>{});
+  return {id,confirmacion};
 }
 export async function consultarSolicitudesPendientes(salaId:string){
   const {usuario}=await obtenerSesionActual();exigir(usuario,'Iniciá sesión.');
@@ -246,7 +273,7 @@ export async function resolverConflictoSala(id:string,decision:'reaplicar'|'desc
       for(const gasto of [...(comando.gasto?[comando.gasto]:[]),...(comando.gastos||[])]){const previa=versiones.get(gasto.id);gasto.version=previa||1;versiones.set(gasto.id,previa?previa+1:1);}
       await c.runAsync('INSERT INTO comandos_sociales_locales(id,usuario_id,sala_id,datos,fecha_creacion) VALUES(?,?,?,?,?)',[comando.idOperacion,usuario.id,id,JSON.stringify(comando),new Date().toISOString()]);
     }
-  });avisarSocialOnline();await sincronizarSocialOnline();
+  });avisarPendientesSociales(usuario.id);avisarSocialOnline();await sincronizarSocialOnline();
 }
 export async function consultarMovimientosOnline(operacion:OperacionPersonal){
   const {usuario}=await obtenerSesionActual();exigir(usuario,'Iniciá sesión.');
@@ -257,36 +284,126 @@ export async function consultarMovimientosOnline(operacion:OperacionPersonal){
     AND NOT EXISTS(SELECT 1 FROM incorporaciones_sociales_locales i WHERE i.movimiento_id=m.id) ORDER BY m.fecha_hora DESC`,[usuario.id,operacion.tipo,Math.round(operacion.monto*100)]));
 }
 
-export async function recuperarEventosSociales(forzar=false){
-  const {usuario}=await sesionOnline(),salas=await leerIdsSalasOnline(usuario.id),deudas=await leerDatosOnline<DeudaOnline[]>(usuario.id,'deudas',[]);
-  const canales=['usuario:'+usuario.id,...salas.map(id=>'sala:'+id),...deudas.filter(d=>!d.salaId).map(d=>'deuda:'+d.id)];
-  const cursores=await leerDatosOnline<Record<string,number>>(usuario.id,'cursores-eventos',{});
-  const anteriores=JSON.stringify(cursores);let novedades=false;
-  for(const canal of canales){
-    if(cursores[canal]===undefined){cursores[canal]=0;novedades=true;}
-    let mas=true;
-    while(mas){
-      let respuesta:{eventos:{id:number}[];mas:boolean};
-      try{respuesta=await solicitarSocial('/eventos?canal='+encodeURIComponent(canal)+'&desde='+(cursores[canal]||0));}
-      catch(error){
-        // Un canal retirado no debe impedir recuperar el listado autorizado.
-        // Los errores de sesión y de red siguen conservando la copia offline.
-        if(error instanceof Error&&'estado' in error&&[403,404].includes(Number(error.estado))&&(canal.startsWith('sala:')||canal.startsWith('deuda:'))){delete cursores[canal];novedades=true;break;}
+export async function canalesSociales(usuarioId:string){
+  const salas=await leerIdsSalasOnline(usuarioId);
+  const deudas=await leerDatosOnline<DeudaOnline[]>(usuarioId,'deudas',[]);
+  return ['usuario:'+usuarioId,...salas.map(id=>'sala:'+id),...deudas.filter(d=>!d.salaId&&!d.desvinculada).map(d=>'deuda:'+d.id)];
+}
+
+type PaginaEventos={eventos:{id:number;tipo?:string;revision?:number}[];mas:boolean;reiniciar?:boolean;hasta?:number};
+const cambiosDeSala=new Set(['sala_actualizada','solicitud_creada','solicitud_decidida','acceso_actualizado','participacion_aceptada']);
+async function leerCambios(canal:string,desde:number){
+  let cursor=desde,revision=0,soloSala=canal.startsWith('sala:');
+  for(;;){
+    const pagina=await solicitarSocial<PaginaEventos>('/eventos?canal='+encodeURIComponent(canal)+'&desde='+cursor+'&verificar=1');
+    exigir(Array.isArray(pagina.eventos)&&typeof pagina.mas==='boolean','Página de eventos inválida.');
+    if(pagina.reiniciar){
+      exigir(Number.isSafeInteger(pagina.hasta)&&pagina.hasta!>=0,'Referencia de recuperación inválida.');
+      return {cursor:pagina.hasta!,reconstruir:true,soloSala:false,revision:0};
+    }
+    const anterior=cursor;
+    for(const evento of pagina.eventos){
+      exigir(Number.isSafeInteger(evento.id)&&evento.id>0,'Evento inválido.');
+      if(evento.id<=anterior)continue;
+      exigir(evento.id>=cursor,'Eventos fuera de orden.');
+      if(evento.id===cursor)continue;
+      cursor=evento.id;
+      soloSala&&=cambiosDeSala.has(evento.tipo??'');
+      if(Number.isSafeInteger(evento.revision))revision=Math.max(revision,evento.revision!);
+    }
+    if(!pagina.mas)return {cursor,reconstruir:false,soloSala,revision};
+    exigir(cursor>anterior,'Página de eventos sin avance.');
+  }
+}
+
+function exigirSesion(usuarioId:string){
+  return obtenerSesionActual().then(({usuario})=>exigir(usuario?.id===usuarioId&&!reinicioEnCurso(),'La sesión cambió durante la recuperación.'));
+}
+
+// Un único escritor para el mapa de cursores por cuenta. Los avisos recibidos
+// durante una descarga se procesan a continuación, sin sobrescribir otro canal.
+let recuperacion=Promise.resolve();
+function enOrden<T>(accion:()=>Promise<T>){
+  const resultado=recuperacion.then(accion);
+  recuperacion=resultado.then(()=>{},()=>{});
+  return resultado;
+}
+export function recuperarCanalSocial(usuarioId:string,canal:string,vigente:()=>boolean=()=>true){
+  return enOrden(async()=>{
+    if(!vigente())return;
+    const terminar=iniciarActividadReinicio();
+    if(!terminar)return;
+    try{
+      await exigirSesion(usuarioId);
+      const cursores=await leerDatosOnline<Record<string,number>>(usuarioId,'cursores-eventos',{});
+      let desde=cursores[canal]??0;
+      for(;;){
+        if(!vigente())return;
+        const cambio=await leerCambios(canal,desde);
+        if(!vigente())return;
+        await exigirSesion(usuarioId);
+        if(cambio.reconstruir||cambio.cursor!==desde){
+          if(cambio.soloSala){
+            const id=canal.slice(5);
+            const respuesta=await recuperarSalaOnline(id);
+            exigir(respuesta.sala.id===id&&respuesta.sala.revision>=cambio.revision,'La sala todavía no refleja el cambio.');
+          }else{
+            // Un cierre o cambio de permisos puede alterar varios recursos y saldos.
+            await sincronizarSocialOnline();
+          }
+        }
+        if(!vigente())return;
+        await exigirSesion(usuarioId);
+        if(cursores[canal]!==cambio.cursor){
+          cursores[canal]=cambio.cursor;
+          await guardarDatosOnline(usuarioId,'cursores-eventos',cursores);
+        }
+        if(!cambio.reconstruir)return cambio.cursor;
+        // La instantánea pudo coincidir con una escritura posterior a la marca.
+        exigir(desde!==cambio.cursor,'No se pudo reconstruir el cursor.');
+        desde=cambio.cursor;
+      }
+    }catch(error){
+      if(error instanceof ErrorRemoto&&!error.temporal&&[403,404].includes(error.estado)&&!canal.startsWith('usuario:')){
+        await exigirSesion(usuarioId);
+        await sincronizarSocialOnline();
+        return;
+      }
+      throw error;
+    }finally{terminar();}
+  });
+}
+
+// Recuperación explícita para inicio, reanudación y operaciones pendientes.
+export function recuperarEventosSociales(forzar=false,cubiertosPorSocket?:ReadonlySet<string>){
+  return enOrden(async()=>{
+    const {usuario}=await sesionOnline();
+    const canales=await canalesSociales(usuario.id);
+    const cursores=await leerDatosOnline<Record<string,number>>(usuario.id,'cursores-eventos',{});
+    const anteriores=JSON.stringify(cursores);
+    let novedades=false;
+    for(const canal of canales){
+      if(!forzar&&cursores[canal]!==undefined&&cubiertosPorSocket?.has(canal))continue;
+      try{
+        const cambio=await leerCambios(canal,cursores[canal]??0);
+        if(cambio.reconstruir||cursores[canal]!==cambio.cursor)novedades=true;
+        cursores[canal]=cambio.cursor;
+      }catch(error){
+        if(error instanceof ErrorRemoto&&!error.temporal&&[403,404].includes(error.estado)&&!canal.startsWith('usuario:')){
+          delete cursores[canal];novedades=true;continue;
+        }
         throw error;
       }
-      for(const evento of respuesta.eventos){exigir(Number.isSafeInteger(evento.id)&&evento.id>0,'Evento inválido.');if(evento.id>(cursores[canal]||0)){cursores[canal]=evento.id;novedades=true;}}
-      mas=respuesta.mas&&respuesta.eventos.length>0;
     }
-  }
-  const pendientes=await ejecutarLecturaConConexion(c=>c.getFirstAsync(`SELECT 1 FROM comandos_sociales_locales WHERE usuario_id=? AND error IS NULL
-    UNION ALL SELECT 1 FROM incorporaciones_sociales_locales WHERE usuario_id=? AND confirmada=0
-    UNION ALL SELECT 1 FROM datos_sociales_online WHERE usuario_id=? AND (clave LIKE 'finanza-pendiente:%' OR clave LIKE 'solicitud-pendiente:%') AND json_extract(datos,'$.error') IS NULL LIMIT 1`,[usuario.id,usuario.id,usuario.id]));
-  // Los eventos mantienen la inmediatez; la revisión completa periódica cubre
-  // altas de canales y cambios anteriores al cursor sin descargar todo cada 15 s.
-  if(forzar||novedades||pendientes||ultimaReconciliacion?.usuarioId!==usuario.id||Date.now()<ultimaReconciliacion.fecha||Date.now()-ultimaReconciliacion.fecha>=60000)await sincronizarSocialOnline();
-  if(JSON.stringify(cursores)!==anteriores)await guardarDatosOnline(usuario.id,'cursores-eventos',cursores);
-  const actuales=await leerIdsSalasOnline(usuario.id),deudasActuales=await leerDatosOnline<DeudaOnline[]>(usuario.id,'deudas',[]);
-  return ['usuario:'+usuario.id,...actuales.map(id=>'sala:'+id),...deudasActuales.filter(d=>!d.salaId).map(d=>'deuda:'+d.id)];
+    const pendientes=await ejecutarLecturaConConexion(c=>c.getFirstAsync(`SELECT 1 FROM comandos_sociales_locales WHERE usuario_id=? AND error IS NULL
+      UNION ALL SELECT 1 FROM incorporaciones_sociales_locales WHERE usuario_id=? AND confirmada=0
+      UNION ALL SELECT 1 FROM datos_sociales_online WHERE usuario_id=? AND (clave LIKE 'finanza-pendiente:%' OR clave LIKE 'solicitud-pendiente:%') AND json_extract(datos,'$.error') IS NULL LIMIT 1`,[usuario.id,usuario.id,usuario.id]));
+    await exigirSesion(usuario.id);
+    if(forzar||novedades||pendientes)await sincronizarSocialOnline();
+    await exigirSesion(usuario.id);
+    if(JSON.stringify(cursores)!==anteriores)await guardarDatosOnline(usuario.id,'cursores-eventos',cursores);
+    return canalesSociales(usuario.id);
+  });
 }
 
 export async function consultarRevisionesSala(salaId:string){

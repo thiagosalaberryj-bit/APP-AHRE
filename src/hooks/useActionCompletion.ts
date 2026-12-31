@@ -15,8 +15,8 @@ export function useFinalizacionAccion(){
  });
  return {completado,
   iniciar:()=>{inicio.current=Date.now();cambiarCompletado(false);},
-  confirmar:async()=>{
-   if(!await esperar(Math.max(0,ANIMACION_ACCION.cargaMinima-(Date.now()-inicio.current))))return false;
+  confirmar:async({sinEsperaMinima=false}:{sinEsperaMinima?:boolean}={})=>{
+   if(!sinEsperaMinima && !await esperar(Math.max(0,ANIMACION_ACCION.cargaMinima-(Date.now()-inicio.current))))return false;
    if(!montado.current)return false;cambiarCompletado(true);
    return esperar(ANIMACION_ACCION.exitoVisible);
   },
